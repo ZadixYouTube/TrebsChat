@@ -29,7 +29,7 @@
 
         <div class="vk-nav-links">
           <button class="vk-nav-btn active" id="nav-chats-btn">💬 <span>Мессенджер</span></button>
-          <button class="vk-nav-btn" id="nav-members-btn">👥 <span>Участники</span></button>
+          <button class="vk-nav-btn" id="nav-members-btn">👥 <span>Контакты</span></button>
           <button class="vk-nav-btn" id="open-exchange-btn">🔄 <span>Обменник</span></button>
           <button class="vk-nav-btn" id="open-my-profile">⚙️ <span>Профиль</span></button>
           <button class="vk-nav-btn" id="enable-notif-btn">🔔 <span>Уведомления</span></button>
@@ -72,7 +72,11 @@
         </div>
 
         <div id="members-tab" class="vk-scroll-list hidden">
-          <div class="section-label" style="padding: 6px 12px;">Все участники (<span id="members-count">0</span>)</div>
+          <div style="padding: 8px; display:flex; gap:6px;">
+            <input type="text" id="add-contact-input" placeholder="@ник (напр. @Aigerok)" style="flex:1; min-width:0; padding:8px 10px;" />
+            <button id="add-contact-btn" class="mini-btn" type="button">➕</button>
+          </div>
+          <div class="section-label" style="padding: 4px 12px;">Мои контакты (<span id="members-count">0</span>)</div>
           <div id="members-list" class="members-list"></div>
         </div>
       </aside>
@@ -108,7 +112,7 @@
       </main>
     </div>
 
-    <!-- Профиль, смена почты, 2FA -->
+    <!-- Профиль, отображение @юзера, смена почты, 2FA -->
     <div id="profile-modal" class="modal hidden" style="overflow-y:auto;">
       <div class="modal-card" style="max-height:92dvh; overflow-y:auto;">
         <div class="modal-header">
@@ -118,6 +122,11 @@
         <div class="avatar-preview-wrap">
           <div class="avatar large" id="preview-avatar">😎</div>
         </div>
+
+        <div style="display:flex; justify-content:center; align-items:center; gap:8px;">
+          <span class="badge" id="profile-handle-badge" style="color:#c084fc; cursor:pointer;" title="Нажми, чтобы скопировать">@user</span>
+        </div>
+
         <label>Отображаемое имя</label>
         <input type="text" id="edit-display-name" placeholder="Например, Александр" maxlength="30" />
         <label>О себе / статус</label>
@@ -187,7 +196,7 @@
     <div id="view-profile-modal" class="modal hidden">
       <div class="modal-card">
         <div class="modal-header">
-          <h3>Профиль участника</h3>
+          <h3>Профиль</h3>
           <button id="close-view-modal" class="icon-btn">✕</button>
         </div>
         <div class="avatar-preview-wrap">
@@ -199,6 +208,7 @@
         <div id="view-wallet" class="view-wallet"></div>
         <div id="view-actions" class="view-actions">
           <button id="view-dm-btn" class="full-btn">💬 Написать лично</button>
+          <button id="view-contact-btn" class="full-btn secondary">➕ Добавить в контакты</button>
           <button id="view-send-coins-btn" class="full-btn secondary">💸 Перевести монеты</button>
         </div>
       </div>
@@ -212,7 +222,7 @@
         </div>
         <label>Название группы</label>
         <input type="text" id="group-name-input" placeholder="Например, Крипто-тусовка" maxlength="35" />
-        <label>Выбери участников</label>
+        <label>Выбери контакты</label>
         <div id="group-members-picker" class="group-members-picker"></div>
         <button id="create-group-btn" class="full-btn">Создать группу</button>
       </div>
@@ -287,6 +297,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

@@ -48,6 +48,7 @@ let currentUser = null;
 let currentProfile = null;
 let profilesMap = {};
 let allProfiles = [];
+let myContactIds = [];
 let myRooms = [];
 let activeRoomId = null;
 let selectedEmoji = '😎';
@@ -99,7 +100,7 @@ function boostOpusSdp(sdp) {
   );
 }
 
-// Звуковые уведомления через Web Audio API
+// Звук и уведомления
 function playBeep(freq, durationMs) {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -149,7 +150,6 @@ enableNotifBtn.onclick = async () => {
   }
 };
 
-// Автопроверка новой версии сайта на сервере (чтобы не нажимать F5 после обновлений)
 async function checkSiteUpdate() {
   try {
     const res = await fetch(window.location.pathname + '?check=' + Date.now(), { cache: 'no-store' });
@@ -182,8 +182,67 @@ document.getElementById('nav-members-btn').onclick = () => {
 document.getElementById('chat-search').oninput = (e) => {
   searchFilter = e.target.value.trim().toLowerCase();
   renderRooms();
-  renderMembers(allProfiles);
+  renderContacts();
 };
+
+// Добавление контакта по @нику
+async function addContactByHandle(rawHandle) {
+  const clean = rawHandle.trim().replace(/^@+/, '');
+  if (!clean) {
+    alert('Введи ник пользователя, например @Aigerok');
+    return;
+  }
+
+  const { data: target, error } = await sb
+    .from('profiles')
+    .select('*')
+    .ilike('username', clean)
+    .maybeSingle();
+
+  if (error || !target) {
+    alert('Пользователь @' + clean + ' не найден');
+    return;
+  }
+
+  if (target.id === currentUser.id) {
+    alert('Нельзя добавить самого себя в контакты');
+    return;
+  }
+
+  if (myContactIds.includes(target.id)) {
+    alert('@' + target.username + ' уже в твоих контактах');
+    return;
+  }
+
+  const { error: insErr } = await sb.from('contacts').insert({
+    user_id: currentUser.id,
+    contact_id: target.id
+  });
+
+  if (insErr) {
+    alert('Ошибка добавления: ' + insErr.message);
+    return;
+  }
+
+  await loadMyContacts();
+}
+
+document.getElementById('add-contact-btn').onclick = async () => {
+  const input = document.getElementById('add-contact-input');
+  const val = input.value;
+  input.value = '';
+  await addContactByHandle(val);
+};
+
+async function loadMyContacts() {
+  const { data } = await sb
+    .from('contacts')
+    .select('contact_id')
+    .eq('user_id', currentUser.id);
+
+  myContactIds = (data || []).map((c) => c.contact_id);
+  renderContacts();
+}
 
 // Вход по почте и паролю
 document.getElementById('login-btn').onclick = async () => {
@@ -412,7 +471,7 @@ toggleNsBtn.onclick = async () => {
 async function startCall(withVideo) {
   const peer = getActiveDmPeer();
   if (!peer) {
-    alert('Открой личный чат с нужным человеком (кликни по участнику → Написать лично), и там нажми кнопку звонка!');
+    alert('Открой личный чат с нужным человеком, и там нажми кнопку звонка!');
     return;
   }
   await setupMedia(withVideo);
@@ -828,7 +887,7 @@ function updateWalletButton(address) {
   }
 }
 
-// Профиль, смена почты и 2FA
+// Профиль, отображение @юзера, смена почты и 2FA
 async function refreshMfaStatus() {
   const { data: factors } = await sb.auth.mfa.listFactors();
   const verified = factors && factors.totp && factors.totp.find((f) => f.status === 'verified');
@@ -857,12 +916,22 @@ async function openMyProfileModal() {
   editBio.value = currentProfile.bio || '';
   selectedEmoji = currentProfile.avatar_emoji || '😎';
   selectedColor = currentProfile.avatar_color || '#8b5cf6';
+  document.getElementById('profile-handle-badge').textContent = '@' + currentProfile.username + ' 📋';
   document.getElementById('current-email-label').textContent = currentUser.email || 'нет (кошелёк)';
   document.getElementById('new-email-input').value = '';
   updatePreviewAvatar();
   await refreshMfaStatus();
   profileModal.classList.remove('hidden');
 }
+
+document.getElementById('profile-handle-badge').onclick = () => {
+  if (!currentProfile) return;
+  const handle = '@' + currentProfile.username;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(handle);
+    alert('Скопировано: ' + handle);
+  }
+};
 
 document.getElementById('open-my-profile').onclick = openMyProfileModal;
 document.getElementById('open-my-profile-2').onclick = openMyProfileModal;
@@ -968,7 +1037,14 @@ document.getElementById('save-profile-btn').onclick = async () => {
   await loadAllProfiles();
 };
 
-// Просмотр профиля участника
+// Просмотр чужого профиля + добавление/удаление контакта
+function updateViewContactBtn() {
+  if (!viewedProfile) return;
+  const btn = document.getElementById('view-contact-btn');
+  const inContacts = myContactIds.includes(viewedProfile.id);
+  btn.textContent = inContacts ? '✕ Удалить из контактов' : '➕ Добавить в контакты';
+}
+
 function openUserProfile(profile) {
   if (!profile) return;
   viewedProfile = profile;
@@ -985,11 +1061,24 @@ function openUserProfile(profile) {
 
   const isMe = profile.id === currentUser.id;
   document.getElementById('view-actions').classList.toggle('hidden', isMe);
+  updateViewContactBtn();
 
   viewModal.classList.remove('hidden');
 }
 
 document.getElementById('close-view-modal').onclick = () => viewModal.classList.add('hidden');
+
+document.getElementById('view-contact-btn').onclick = async () => {
+  if (!viewedProfile) return;
+  const inContacts = myContactIds.includes(viewedProfile.id);
+  if (inContacts) {
+    await sb.from('contacts').delete().eq('user_id', currentUser.id).eq('contact_id', viewedProfile.id);
+  } else {
+    await sb.from('contacts').insert({ user_id: currentUser.id, contact_id: viewedProfile.id });
+  }
+  await loadMyContacts();
+  updateViewContactBtn();
+};
 
 document.getElementById('view-send-coins-btn').onclick = () => {
   viewModal.classList.add('hidden');
@@ -1173,28 +1262,35 @@ async function openDirectMessage(otherProfile) {
   await selectRoom(room.id);
 }
 
-// Создание группы
+// Создание группы (выбор из контактов)
 document.getElementById('open-group-modal-btn').onclick = () => {
   const picker = document.getElementById('group-members-picker');
   picker.innerHTML = '';
   document.getElementById('group-name-input').value = '';
 
-  allProfiles.forEach((p) => {
-    if (p.id === currentUser.id) return;
-    const label = document.createElement('label');
-    label.className = 'pick-member';
+  const contactsList = myContactIds.map((id) => profilesMap[id]).filter(Boolean);
+  if (contactsList.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'subtitle';
+    empty.textContent = 'Сначала добавь кого-нибудь в Контакты по @нику';
+    picker.appendChild(empty);
+  } else {
+    contactsList.forEach((p) => {
+      const label = document.createElement('label');
+      label.className = 'pick-member';
 
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.value = p.id;
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = p.id;
 
-    const span = document.createElement('span');
-    span.textContent = (p.avatar_emoji || '😎') + ' ' + (p.display_name || p.username) + ' (@' + p.username + ')';
+      const span = document.createElement('span');
+      span.textContent = (p.avatar_emoji || '😎') + ' ' + (p.display_name || p.username) + ' (@' + p.username + ')';
 
-    label.appendChild(cb);
-    label.appendChild(span);
-    picker.appendChild(label);
-  });
+      label.appendChild(cb);
+      label.appendChild(span);
+      picker.appendChild(label);
+    });
+  }
 
   groupModal.classList.remove('hidden');
 };
@@ -1385,11 +1481,21 @@ async function loadMessages() {
   (messages || []).forEach(appendMessage);
 }
 
-function renderMembers(list) {
+function renderContacts() {
   membersList.innerHTML = '';
-  membersCount.textContent = list.length;
+  const contacts = myContactIds.map((id) => profilesMap[id]).filter(Boolean);
+  membersCount.textContent = contacts.length;
 
-  list.forEach((p) => {
+  if (contacts.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'subtitle';
+    empty.style.padding = '8px 12px';
+    empty.textContent = 'Контактов пока нет. Введи @ник выше, чтобы добавить!';
+    membersList.appendChild(empty);
+    return;
+  }
+
+  contacts.forEach((p) => {
     const label = ((p.display_name || '') + ' ' + p.username).toLowerCase();
     if (searchFilter && label.indexOf(searchFilter) === -1) return;
 
@@ -1429,7 +1535,7 @@ async function loadAllProfiles() {
     profilesMap[p.id] = p;
   });
 
-  renderMembers(data);
+  renderContacts();
   renderRooms();
 
   if (currentUser && profilesMap[currentUser.id]) {
@@ -1481,7 +1587,7 @@ document.getElementById('confirm-exchange-btn').onclick = async () => {
 
 async function syncAllData() {
   if (!currentUser) return;
-  await Promise.all([loadAllProfiles(), loadMyRooms()]);
+  await Promise.all([loadAllProfiles(), loadMyRooms(), loadMyContacts()]);
   let query = sb.from('messages').select('*').order('created_at', { ascending: true }).limit(80);
   if (activeRoomId === null) {
     query = query.is('room_id', null);
@@ -1507,7 +1613,7 @@ async function initChat() {
     return;
   }
 
-  await Promise.all([loadAllProfiles(), loadMyRooms()]);
+  await Promise.all([loadAllProfiles(), loadMyRooms(), loadMyContacts()]);
 
   authScreen.classList.add('hidden');
   chatScreen.classList.remove('hidden');
@@ -1569,7 +1675,6 @@ async function initChat() {
       }
     });
 
-    // Фоновая страховка: каждые 8 сек подтягиваем свежие данные и каждые 60 сек проверяем обновление сайта
     setInterval(syncAllData, 8000);
     checkSiteUpdate();
     setInterval(checkSiteUpdate, 60000);
