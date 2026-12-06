@@ -42,6 +42,7 @@ const localVideo = document.getElementById('local-video');
 const audioPlaceholder = document.getElementById('audio-only-placeholder');
 const micSelect = document.getElementById('mic-select');
 const toggleNsBtn = document.getElementById('toggle-ns-btn');
+const enableNotifBtn = document.getElementById('enable-notif-btn');
 
 let currentUser = null;
 let currentProfile = null;
@@ -57,7 +58,14 @@ let pendingMfaFactorId = null;
 let activeMfaFactorId = null;
 let pendingWalletAddress = null;
 
-// Переменные для звонков WebRTC
+// Непрочитанные, уведомления и автообновление
+let unreadCounts = {};
+let totalUnread = 0;
+let currentMessages = [];
+let realtimeStarted = false;
+let initialHtmlSignature = null;
+
+// Звонки WebRTC
 let callChannel = null;
 let peerConnection = null;
 let localStream = null;
@@ -91,6 +99,69 @@ function boostOpusSdp(sdp) {
   );
 }
 
+// Звуковые уведомления через Web Audio API
+function playBeep(freq, durationMs) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationMs / 1000);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + durationMs / 1000);
+    setTimeout(() => ctx.close(), durationMs + 100);
+  } catch (e) {}
+}
+
+function updatePageTitle() {
+  document.title = totalUnread > 0 ? '(' + totalUnread + ') Trebs Chat' : 'Trebs Chat';
+}
+
+function notifyUser(title, body) {
+  playBeep(660, 140);
+  if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+    try {
+      new Notification(title, { body: body });
+    } catch (e) {}
+  }
+}
+
+function updateNotifButton() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') {
+    enableNotifBtn.innerHTML = '🔔 <span>Уведомления: ВКЛ</span>';
+  }
+}
+
+enableNotifBtn.onclick = async () => {
+  if (!('Notification' in window)) {
+    alert('Твой браузер не поддерживает уведомления.');
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  updateNotifButton();
+  if (perm === 'granted') {
+    playBeep(880, 150);
+  }
+};
+
+// Автопроверка новой версии сайта на сервере (чтобы не нажимать F5 после обновлений)
+async function checkSiteUpdate() {
+  try {
+    const res = await fetch(window.location.pathname + '?check=' + Date.now(), { cache: 'no-store' });
+    const text = await res.text();
+    if (!initialHtmlSignature) {
+      initialHtmlSignature = text.length;
+    } else if (text.length !== initialHtmlSignature && !peerConnection) {
+      location.reload();
+    }
+  } catch (e) {}
+}
+
 // Навигация VK
 document.getElementById('nav-chats-btn').onclick = () => {
   document.getElementById('nav-chats-btn').classList.add('active');
@@ -114,7 +185,7 @@ document.getElementById('chat-search').oninput = (e) => {
   renderMembers(allProfiles);
 };
 
-// Вход по почте и паролю (с проверкой 2FA)
+// Вход по почте и паролю
 document.getElementById('login-btn').onclick = async () => {
   authError.textContent = '';
   const email = document.getElementById('email').value.trim();
@@ -700,9 +771,13 @@ async function handleCallSignal(payload) {
     const av = document.getElementById('incoming-avatar');
     av.textContent = caller.avatar_emoji || '😎';
     av.style.background = caller.avatar_color || '#8b5cf6';
-    document.getElementById('incoming-caller-name').textContent = caller.display_name || caller.username;
+    const callerName = caller.display_name || caller.username;
+    document.getElementById('incoming-caller-name').textContent = callerName;
     document.getElementById('incoming-call-type').textContent = payload.isVideo ? '📹 Видеозвонок' : '📞 Аудиозвонок';
     incomingCallModal.classList.remove('hidden');
+    playBeep(520, 300);
+    setTimeout(() => playBeep(660, 300), 350);
+    notifyUser('Входящий звонок', callerName + ' звонит тебе');
   } else if (payload.kind === 'answer' && peerConnection) {
     await peerConnection.setRemoteDescription(new RTCSessionDescription(payload.answer));
     for (const c of pendingCandidates) {
@@ -753,7 +828,7 @@ function updateWalletButton(address) {
   }
 }
 
-// Настройка своего профиля, смена почты и 2FA
+// Профиль, смена почты и 2FA
 async function refreshMfaStatus() {
   const { data: factors } = await sb.auth.mfa.listFactors();
   const verified = factors && factors.totp && factors.totp.find((f) => f.status === 'verified');
@@ -932,7 +1007,24 @@ document.getElementById('view-dm-btn').onclick = async () => {
   }
 };
 
-// Личные чаты и группы
+// Личные чаты, группы и отметка прочтения
+async function markRoomAsRead(roomId) {
+  const key = roomId || 'global';
+  if (unreadCounts[key]) {
+    totalUnread = Math.max(0, totalUnread - unreadCounts[key]);
+    unreadCounts[key] = 0;
+    updatePageTitle();
+    renderRooms();
+  }
+  if (roomId && currentUser) {
+    await sb
+      .from('room_members')
+      .update({ last_read_at: new Date().toISOString() })
+      .eq('room_id', roomId)
+      .eq('user_id', currentUser.id);
+  }
+}
+
 async function loadMyRooms() {
   const { data: memberships } = await sb
     .from('room_members')
@@ -946,22 +1038,26 @@ async function loadMyRooms() {
   }
 
   const roomIds = memberships.map((m) => m.room_id);
-  const { data: rooms } = await sb.from('rooms').select('*').in('id', roomIds);
-  const { data: allMembers } = await sb.from('room_members').select('*').in('room_id', roomIds);
+  const [roomsRes, membersRes] = await Promise.all([
+    sb.from('rooms').select('*').in('id', roomIds),
+    sb.from('room_members').select('*').in('room_id', roomIds)
+  ]);
 
-  myRooms = (rooms || []).map((r) => {
-    const memberIds = (allMembers || [])
-      .filter((m) => m.room_id === r.id)
-      .map((m) => m.user_id);
+  myRooms = (roomsRes.data || []).map((r) => {
+    const rm = (membersRes.data || []).filter((m) => m.room_id === r.id);
+    const readMap = {};
+    rm.forEach((m) => { readMap[m.user_id] = m.last_read_at; });
     return {
       id: r.id,
       name: r.name,
       is_group: r.is_group,
-      members: memberIds
+      members: rm.map((m) => m.user_id),
+      readMap: readMap
     };
   });
 
   renderRooms();
+  refreshReadTicks();
 }
 
 function getRoomDisplay(room) {
@@ -997,6 +1093,7 @@ function renderRooms() {
     if (searchFilter && info.title.toLowerCase().indexOf(searchFilter) === -1) return;
 
     const rId = room ? room.id : null;
+    const key = rId || 'global';
     const item = document.createElement('div');
     item.className = 'nav-item' + (activeRoomId === rId ? ' active' : '');
     item.onclick = () => selectRoom(rId);
@@ -1021,6 +1118,14 @@ function renderRooms() {
     meta.appendChild(sub);
     item.appendChild(av);
     item.appendChild(meta);
+
+    if (unreadCounts[key] && unreadCounts[key] > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'unread-badge';
+      badge.textContent = unreadCounts[key];
+      item.appendChild(badge);
+    }
+
     roomsList.appendChild(item);
   });
 }
@@ -1034,6 +1139,7 @@ async function selectRoom(roomId) {
   chatTitle.textContent = info.emoji + ' ' + info.title;
   headerStatus.textContent = info.sub;
 
+  await markRoomAsRead(roomId);
   renderRooms();
   await loadMessages();
 }
@@ -1179,7 +1285,34 @@ function formatCoins(num, minDecimals) {
   });
 }
 
+function isMessageRead(msg) {
+  if (!activeRoomId || msg.user_id !== currentUser.id) return false;
+  const room = myRooms.find((r) => r.id === activeRoomId);
+  if (!room || !room.readMap) return false;
+  const msgTime = new Date(msg.created_at).getTime();
+  return room.members.some((uid) => {
+    if (uid === currentUser.id) return false;
+    const readAt = room.readMap[uid];
+    return readAt && new Date(readAt).getTime() >= msgTime;
+  });
+}
+
+function refreshReadTicks() {
+  document.querySelectorAll('.read-ticks').forEach((el) => {
+    const msgId = parseInt(el.getAttribute('data-msg-id'), 10);
+    const msg = currentMessages.find((m) => m.id === msgId);
+    if (msg) {
+      const read = isMessageRead(msg);
+      el.textContent = read ? '✓✓' : '✓';
+      el.classList.toggle('read', read);
+    }
+  });
+}
+
 function appendMessage(msg) {
+  if (currentMessages.some((m) => m.id === msg.id)) return;
+  currentMessages.push(msg);
+
   if (msg.msg_type === 'system') {
     const sys = document.createElement('div');
     sys.className = 'msg-system';
@@ -1217,6 +1350,15 @@ function appendMessage(msg) {
   top.appendChild(author);
   top.appendChild(time);
 
+  if (msg.user_id === currentUser.id && activeRoomId !== null) {
+    const ticks = document.createElement('span');
+    const read = isMessageRead(msg);
+    ticks.className = 'read-ticks' + (read ? ' read' : '');
+    ticks.setAttribute('data-msg-id', msg.id);
+    ticks.textContent = read ? '✓✓' : '✓';
+    top.appendChild(ticks);
+  }
+
   const text = document.createElement('div');
   text.textContent = msg.content;
 
@@ -1238,6 +1380,7 @@ async function loadMessages() {
   }
 
   const { data: messages } = await query;
+  currentMessages = [];
   messagesBox.innerHTML = '';
   (messages || []).forEach(appendMessage);
 }
@@ -1336,6 +1479,19 @@ document.getElementById('confirm-exchange-btn').onclick = async () => {
   alert('Обмен успешен! Получено ' + formatCoins(gained, 2) + ' TREB Coin');
 };
 
+async function syncAllData() {
+  if (!currentUser) return;
+  await Promise.all([loadAllProfiles(), loadMyRooms()]);
+  let query = sb.from('messages').select('*').order('created_at', { ascending: true }).limit(80);
+  if (activeRoomId === null) {
+    query = query.is('room_id', null);
+  } else {
+    query = query.eq('room_id', activeRoomId);
+  }
+  const { data } = await query;
+  (data || []).forEach(appendMessage);
+}
+
 async function initChat() {
   const { data: { user }, error: userError } = await sb.auth.getUser();
   if (userError || !user) {
@@ -1345,42 +1501,79 @@ async function initChat() {
 
   currentUser = user;
 
-  // Если пользователь впервые зашёл через кошелёк и профиля ещё нет — просим выбрать ник
   const { data: myProf } = await sb.from('profiles').select('id').eq('id', currentUser.id).maybeSingle();
   if (!myProf) {
     walletSetupModal.classList.remove('hidden');
     return;
   }
 
-  await loadAllProfiles();
-  await loadMyRooms();
+  await Promise.all([loadAllProfiles(), loadMyRooms()]);
 
   authScreen.classList.add('hidden');
   chatScreen.classList.remove('hidden');
+  updateNotifButton();
 
   await loadMessages();
+  await markRoomAsRead(activeRoomId);
 
-  sb.channel('realtime-chat')
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
-      const msgRoom = payload.new.room_id || null;
-      if (msgRoom === activeRoomId) {
-        appendMessage(payload.new);
+  if (!realtimeStarted) {
+    realtimeStarted = true;
+
+    sb.channel('realtime-chat')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload) => {
+        const msg = payload.new;
+        const msgRoom = msg.room_id || null;
+        const key = msgRoom || 'global';
+
+        if (msgRoom === activeRoomId) {
+          appendMessage(msg);
+          if (!document.hidden && msg.user_id !== currentUser.id) {
+            await markRoomAsRead(activeRoomId);
+          }
+        } else if (msg.user_id !== currentUser.id) {
+          unreadCounts[key] = (unreadCounts[key] || 0) + 1;
+          totalUnread += 1;
+          updatePageTitle();
+          renderRooms();
+        }
+
+        if (msg.user_id !== currentUser.id) {
+          if (document.hidden && msgRoom === activeRoomId) {
+            totalUnread += 1;
+            unreadCounts[key] = (unreadCounts[key] || 0) + 1;
+            updatePageTitle();
+            renderRooms();
+          }
+          notifyUser('Trebs Chat • ' + msg.username, msg.content);
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, async () => {
+        await loadAllProfiles();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_members' }, async () => {
+        await loadMyRooms();
+      })
+      .subscribe();
+
+    callChannel = sb.channel('trebs-calls', { config: { broadcast: { self: false } } });
+    callChannel
+      .on('broadcast', { event: 'call-signal' }, (msg) => {
+        handleCallSignal(msg.payload);
+      })
+      .subscribe();
+
+    document.addEventListener('visibilitychange', async () => {
+      if (!document.hidden && currentUser) {
+        await markRoomAsRead(activeRoomId);
+        await syncAllData();
       }
-    })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, async () => {
-      await loadAllProfiles();
-    })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'room_members' }, async () => {
-      await loadMyRooms();
-    })
-    .subscribe();
+    });
 
-  callChannel = sb.channel('trebs-calls', { config: { broadcast: { self: false } } });
-  callChannel
-    .on('broadcast', { event: 'call-signal' }, (msg) => {
-      handleCallSignal(msg.payload);
-    })
-    .subscribe();
+    // Фоновая страховка: каждые 8 сек подтягиваем свежие данные и каждые 60 сек проверяем обновление сайта
+    setInterval(syncAllData, 8000);
+    checkSiteUpdate();
+    setInterval(checkSiteUpdate, 60000);
+  }
 }
 
 initChat();
