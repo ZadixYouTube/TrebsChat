@@ -9,7 +9,6 @@
 </head>
 <body>
   <div id="app">
-    <!-- Экран входа / регистрации -->
     <div id="auth-screen" class="card">
       <div class="brand-logo">⚡ Trebs Chat</div>
       <p class="subtitle">Веб-мессенджер с внутренней валютой и Web3-кошельком</p>
@@ -24,7 +23,6 @@
       <p id="auth-error" class="error"></p>
     </div>
 
-    <!-- Основной интерфейс в стиле VK (3 колонки) -->
     <div id="chat-screen" class="hidden">
       <nav class="vk-nav">
         <div class="vk-brand">⚡ Trebs Chat</div>
@@ -34,6 +32,7 @@
           <button class="vk-nav-btn" id="nav-members-btn">👥 <span>Участники</span></button>
           <button class="vk-nav-btn" id="open-exchange-btn">🔄 <span>Обменник</span></button>
           <button class="vk-nav-btn" id="open-my-profile">⚙️ <span>Профиль</span></button>
+          <button class="vk-nav-btn" id="enable-notif-btn">🔔 <span>Уведомления</span></button>
         </div>
 
         <div class="vk-nav-bottom">
@@ -109,24 +108,20 @@
       </main>
     </div>
 
-    <!-- Модалка: Настройка профиля, смена почты и 2FA -->
+    <!-- Профиль, смена почты, 2FA -->
     <div id="profile-modal" class="modal hidden" style="overflow-y:auto;">
       <div class="modal-card" style="max-height:92dvh; overflow-y:auto;">
         <div class="modal-header">
           <h3>Настройка профиля</h3>
           <button id="close-profile-modal" class="icon-btn">✕</button>
         </div>
-
         <div class="avatar-preview-wrap">
           <div class="avatar large" id="preview-avatar">😎</div>
         </div>
-
         <label>Отображаемое имя</label>
         <input type="text" id="edit-display-name" placeholder="Например, Александр" maxlength="30" />
-
         <label>О себе / статус</label>
         <input type="text" id="edit-bio" placeholder="Чем занимаешься или крипто-статус..." maxlength="80" />
-
         <label>Эмодзи аватара</label>
         <div class="emoji-picker" id="emoji-picker">
           <button type="button" class="emoji-opt">😎</button>
@@ -138,7 +133,6 @@
           <button type="button" class="emoji-opt">🐱</button>
           <button type="button" class="emoji-opt">⚡</button>
         </div>
-
         <label>Цвет фона аватара</label>
         <div class="color-picker" id="color-picker">
           <button type="button" class="color-opt" data-color="#8b5cf6" style="background:#8b5cf6"></button>
@@ -149,7 +143,6 @@
           <button type="button" class="color-opt" data-color="#ec4899" style="background:#ec4899"></button>
           <button type="button" class="color-opt" data-color="#06b6d4" style="background:#06b6d4"></button>
         </div>
-
         <button id="save-profile-btn" class="full-btn">Сохранить профиль</button>
 
         <div class="divider-line"></div>
@@ -173,31 +166,24 @@
       </div>
     </div>
 
-    <!-- Модалка: Ввод кода 2FA при входе -->
     <div id="mfa-login-modal" class="modal hidden">
       <div class="modal-card">
-        <div class="modal-header">
-          <h3>Подтверждение 2FA</h3>
-        </div>
+        <div class="modal-header"><h3>Подтверждение 2FA</h3></div>
         <p class="subtitle">Введи 6-значный код из приложения-аутентификатора</p>
         <input type="text" id="mfa-login-code" placeholder="000000" maxlength="6" />
         <button id="mfa-login-verify-btn" class="full-btn">Войти</button>
       </div>
     </div>
 
-    <!-- Модалка: Выбор ника при первой регистрации через кошелёк -->
     <div id="wallet-setup-modal" class="modal hidden">
       <div class="modal-card">
-        <div class="modal-header">
-          <h3>Добро пожаловать в Trebs Chat</h3>
-        </div>
+        <div class="modal-header"><h3>Добро пожаловать в Trebs Chat</h3></div>
         <p class="subtitle">Кошелёк подключён! Придумай свой ник в чате:</p>
         <input type="text" id="wallet-username-input" placeholder="Твой ник" maxlength="25" />
         <button id="wallet-setup-save-btn" class="full-btn">Начать общение</button>
       </div>
     </div>
 
-    <!-- Модалка: Просмотр чужого профиля -->
     <div id="view-profile-modal" class="modal hidden">
       <div class="modal-card">
         <div class="modal-header">
@@ -218,7 +204,6 @@
       </div>
     </div>
 
-    <!-- Модалка: Создание группы -->
     <div id="group-modal" class="modal hidden">
       <div class="modal-card">
         <div class="modal-header">
@@ -233,7 +218,6 @@
       </div>
     </div>
 
-    <!-- Модалка: Обменник MILE -> TREB -->
     <div id="exchange-modal" class="modal hidden">
       <div class="modal-card">
         <div class="modal-header">
@@ -249,7 +233,6 @@
       </div>
     </div>
 
-    <!-- Входящий звонок -->
     <div id="incoming-call-modal" class="modal hidden">
       <div class="modal-card center-text">
         <div class="avatar-preview-wrap">
@@ -264,7 +247,6 @@
       </div>
     </div>
 
-    <!-- Окно активного звонка -->
     <div id="call-modal" class="modal hidden">
       <div class="call-card">
         <div class="call-top">
@@ -305,6 +287,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
