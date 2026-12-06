@@ -1337,10 +1337,13 @@ document.getElementById('confirm-exchange-btn').onclick = async () => {
 };
 
 async function initChat() {
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) return;
+  const { data: { user }, error: userError } = await sb.auth.getUser();
+  if (userError || !user) {
+    await sb.auth.signOut();
+    return;
+  }
 
-  currentUser = session.user;
+  currentUser = user;
 
   // Если пользователь впервые зашёл через кошелёк и профиля ещё нет — просим выбрать ник
   const { data: myProf } = await sb.from('profiles').select('id').eq('id', currentUser.id).maybeSingle();
