@@ -1272,7 +1272,7 @@ document.getElementById('open-group-modal-btn').onclick = () => {
   if (contactsList.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'subtitle';
-    empty.textContent = 'Сначала добавь кого-нибудь в Контакты по @нику';
+    empty.textContent = 'Сначала добавь кого-нибудь в Контакты по @User';
     picker.appendChild(empty);
   } else {
     contactsList.forEach((p) => {
@@ -1490,7 +1490,7 @@ function renderContacts() {
     const empty = document.createElement('p');
     empty.className = 'subtitle';
     empty.style.padding = '8px 12px';
-    empty.textContent = 'Контактов пока нет. Введи @ник выше, чтобы добавить!';
+    empty.textContent = 'Контактов пока нет. Введи @User выше, чтобы добавить!';
     membersList.appendChild(empty);
     return;
   }
