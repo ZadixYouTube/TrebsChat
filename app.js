@@ -189,7 +189,7 @@ document.getElementById('chat-search').oninput = (e) => {
 async function addContactByHandle(rawHandle) {
   const clean = rawHandle.trim().replace(/^@+/, '');
   if (!clean) {
-    alert('Введи ник пользователя, например @Aigerok');
+    alert('Введи ник пользователя, например @User');
     return;
   }
 
