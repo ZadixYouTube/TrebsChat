@@ -20,12 +20,12 @@
         <button id="login-btn">Войти</button>
         <button id="signup-btn" class="secondary">Регистрация</button>
       </div>
+      <button id="web3-auth-btn" class="full-btn secondary">🦊 Войти / Регистрация через кошелёк</button>
       <p id="auth-error" class="error"></p>
     </div>
 
     <!-- Основной интерфейс в стиле VK (3 колонки) -->
     <div id="chat-screen" class="hidden">
-      <!-- Колонка 1: Левое меню навигации -->
       <nav class="vk-nav">
         <div class="vk-brand">⚡ Trebs Chat</div>
 
@@ -61,7 +61,6 @@
         </div>
       </nav>
 
-      <!-- Колонка 2: Список чатов / участников (как в ВК) -->
       <aside id="sidebar" class="vk-list-col">
         <div class="vk-list-header">
           <input type="text" id="chat-search" placeholder="🔍 Поиск..." />
@@ -79,7 +78,6 @@
         </div>
       </aside>
 
-      <!-- Колонка 3: Окно переписки -->
       <main class="chat-main">
         <header class="chat-header">
           <div class="header-left">
@@ -111,9 +109,9 @@
       </main>
     </div>
 
-    <!-- Модалка: Редактирование своего профиля -->
-    <div id="profile-modal" class="modal hidden">
-      <div class="modal-card">
+    <!-- Модалка: Настройка профиля, смена почты и 2FA -->
+    <div id="profile-modal" class="modal hidden" style="overflow-y:auto;">
+      <div class="modal-card" style="max-height:92dvh; overflow-y:auto;">
         <div class="modal-header">
           <h3>Настройка профиля</h3>
           <button id="close-profile-modal" class="icon-btn">✕</button>
@@ -152,7 +150,50 @@
           <button type="button" class="color-opt" data-color="#06b6d4" style="background:#06b6d4"></button>
         </div>
 
-        <button id="save-profile-btn" class="full-btn">Сохранить изменения</button>
+        <button id="save-profile-btn" class="full-btn">Сохранить профиль</button>
+
+        <div class="divider-line"></div>
+        <label>Смена почты (текущая: <span id="current-email-label">—</span>)</label>
+        <div style="display:flex; gap:8px;">
+          <input type="email" id="new-email-input" placeholder="Новый Email" style="flex:1; min-width:0;" />
+          <button id="change-email-btn" type="button" class="small secondary">Сменить</button>
+        </div>
+
+        <div class="divider-line"></div>
+        <label>Двухфакторная защита (2FA): <strong id="mfa-status-label">проверка...</strong></label>
+        <button id="mfa-enroll-btn" type="button" class="full-btn secondary">🔐 Включить 2FA (Authenticator)</button>
+        <button id="mfa-disable-btn" type="button" class="full-btn danger-btn hidden">🔓 Отключить 2FA</button>
+
+        <div id="mfa-setup-box" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+          <img id="mfa-qr" class="qr-box" alt="QR 2FA" />
+          <p class="subtitle center-text" id="mfa-secret-text"></p>
+          <input type="text" id="mfa-verify-code" placeholder="Код из приложения (6 цифр)" maxlength="6" />
+          <button id="mfa-confirm-btn" type="button" class="full-btn">Подтвердить 2FA</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Модалка: Ввод кода 2FA при входе -->
+    <div id="mfa-login-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Подтверждение 2FA</h3>
+        </div>
+        <p class="subtitle">Введи 6-значный код из приложения-аутентификатора</p>
+        <input type="text" id="mfa-login-code" placeholder="000000" maxlength="6" />
+        <button id="mfa-login-verify-btn" class="full-btn">Войти</button>
+      </div>
+    </div>
+
+    <!-- Модалка: Выбор ника при первой регистрации через кошелёк -->
+    <div id="wallet-setup-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Добро пожаловать в Trebs Chat</h3>
+        </div>
+        <p class="subtitle">Кошелёк подключён! Придумай свой ник в чате:</p>
+        <input type="text" id="wallet-username-input" placeholder="Твой ник" maxlength="25" />
+        <button id="wallet-setup-save-btn" class="full-btn">Начать общение</button>
       </div>
     </div>
 

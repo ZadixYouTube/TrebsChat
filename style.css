@@ -822,3 +822,18 @@ button.small {
     left: 64px;
   }
 }
+
+.qr-box {
+  background: #ffffff;
+  padding: 10px;
+  border-radius: 12px;
+  width: 170px;
+  height: 170px;
+  margin: 6px auto;
+  display: block;
+}
+
+.divider-line {
+  border-top: 1px solid #241b38;
+  margin: 8px 0;
+}

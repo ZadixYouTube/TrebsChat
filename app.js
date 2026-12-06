@@ -32,6 +32,9 @@ const exchangeModal = document.getElementById('exchange-modal');
 const exchangeInput = document.getElementById('exchange-input');
 const exchangePreview = document.getElementById('exchange-preview');
 
+const mfaLoginModal = document.getElementById('mfa-login-modal');
+const walletSetupModal = document.getElementById('wallet-setup-modal');
+
 const incomingCallModal = document.getElementById('incoming-call-modal');
 const callModal = document.getElementById('call-modal');
 const remoteVideo = document.getElementById('remote-video');
@@ -50,6 +53,9 @@ let selectedEmoji = '😎';
 let selectedColor = '#8b5cf6';
 let viewedProfile = null;
 let searchFilter = '';
+let pendingMfaFactorId = null;
+let activeMfaFactorId = null;
+let pendingWalletAddress = null;
 
 // Переменные для звонков WebRTC
 let callChannel = null;
@@ -78,7 +84,6 @@ const rtcConfig = {
   ]
 };
 
-// Повышение битрейта Opus до 96 kbps в SDP
 function boostOpusSdp(sdp) {
   return sdp.replace(
     /a=fmtp:111 (.*)/g,
@@ -86,7 +91,7 @@ function boostOpusSdp(sdp) {
   );
 }
 
-// Навигация VK (Мессенджер / Участники)
+// Навигация VK
 document.getElementById('nav-chats-btn').onclick = () => {
   document.getElementById('nav-chats-btn').classList.add('active');
   document.getElementById('nav-members-btn').classList.remove('active');
@@ -109,7 +114,7 @@ document.getElementById('chat-search').oninput = (e) => {
   renderMembers(allProfiles);
 };
 
-// Вход
+// Вход по почте и паролю (с проверкой 2FA)
 document.getElementById('login-btn').onclick = async () => {
   authError.textContent = '';
   const email = document.getElementById('email').value.trim();
@@ -118,12 +123,12 @@ document.getElementById('login-btn').onclick = async () => {
   const { error } = await sb.auth.signInWithPassword({ email, password });
   if (error) {
     authError.textContent = error.message;
-  } else {
-    await initChat();
+    return;
   }
+  await checkMfaAndEnter();
 };
 
-// Регистрация
+// Регистрация по почте (стартовый баланс 0)
 document.getElementById('signup-btn').onclick = async () => {
   authError.textContent = '';
   const email = document.getElementById('email').value.trim();
@@ -146,7 +151,7 @@ document.getElementById('signup-btn').onclick = async () => {
       id: data.user.id,
       username: username,
       display_name: username,
-      coins: 100
+      coins: 0
     });
     if (profileError) {
       authError.textContent = profileError.message;
@@ -154,6 +159,85 @@ document.getElementById('signup-btn').onclick = async () => {
     }
     await initChat();
   }
+};
+
+// Вход и регистрация через криптокошелёк (Web3)
+document.getElementById('web3-auth-btn').onclick = async () => {
+  authError.textContent = '';
+  if (!window.ethereum) {
+    authError.textContent = 'Установи расширение MetaMask или открой сайт в браузере кошелька.';
+    return;
+  }
+
+  const { data, error } = await sb.auth.signInWithWeb3({
+    chain: 'ethereum',
+    statement: 'Вход и регистрация в Trebs Chat'
+  });
+
+  if (error) {
+    authError.textContent = error.message;
+    return;
+  }
+
+  if (data && data.user) {
+    const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+    pendingWalletAddress = accounts[0] || null;
+    await checkMfaAndEnter();
+  }
+};
+
+async function checkMfaAndEnter() {
+  const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+    const { data: factors } = await sb.auth.mfa.listFactors();
+    const totp = factors && factors.totp && factors.totp[0];
+    if (totp) {
+      pendingMfaFactorId = totp.id;
+      document.getElementById('mfa-login-code').value = '';
+      mfaLoginModal.classList.remove('hidden');
+      return;
+    }
+  }
+  await initChat();
+}
+
+document.getElementById('mfa-login-verify-btn').onclick = async () => {
+  const code = document.getElementById('mfa-login-code').value.trim();
+  if (!code || !pendingMfaFactorId) return;
+
+  const { error } = await sb.auth.mfa.challengeAndVerify({
+    factorId: pendingMfaFactorId,
+    code: code
+  });
+
+  if (error) {
+    alert('Неверный код 2FA: ' + error.message);
+    return;
+  }
+  mfaLoginModal.classList.add('hidden');
+  pendingMfaFactorId = null;
+  await initChat();
+};
+
+document.getElementById('wallet-setup-save-btn').onclick = async () => {
+  const nick = document.getElementById('wallet-username-input').value.trim();
+  if (!nick) {
+    alert('Введи ник');
+    return;
+  }
+  const { error } = await sb.from('profiles').insert({
+    id: currentUser.id,
+    username: nick,
+    display_name: nick,
+    wallet_address: pendingWalletAddress,
+    coins: 0
+  });
+  if (error) {
+    alert('Ошибка: ' + error.message);
+    return;
+  }
+  walletSetupModal.classList.add('hidden');
+  await initChat();
 };
 
 // Выход
@@ -669,20 +753,103 @@ function updateWalletButton(address) {
   }
 }
 
-// Настройка своего профиля
-function openMyProfileModal() {
+// Настройка своего профиля, смена почты и 2FA
+async function refreshMfaStatus() {
+  const { data: factors } = await sb.auth.mfa.listFactors();
+  const verified = factors && factors.totp && factors.totp.find((f) => f.status === 'verified');
+  const statusLabel = document.getElementById('mfa-status-label');
+  const enrollBtn = document.getElementById('mfa-enroll-btn');
+  const disableBtn = document.getElementById('mfa-disable-btn');
+  const setupBox = document.getElementById('mfa-setup-box');
+
+  setupBox.classList.add('hidden');
+  if (verified) {
+    activeMfaFactorId = verified.id;
+    statusLabel.textContent = 'ВКЛЮЧЕНА ✅';
+    enrollBtn.classList.add('hidden');
+    disableBtn.classList.remove('hidden');
+  } else {
+    activeMfaFactorId = null;
+    statusLabel.textContent = 'Отключена';
+    enrollBtn.classList.remove('hidden');
+    disableBtn.classList.add('hidden');
+  }
+}
+
+async function openMyProfileModal() {
   if (!currentProfile) return;
   editDisplayName.value = currentProfile.display_name || currentProfile.username;
   editBio.value = currentProfile.bio || '';
   selectedEmoji = currentProfile.avatar_emoji || '😎';
   selectedColor = currentProfile.avatar_color || '#8b5cf6';
+  document.getElementById('current-email-label').textContent = currentUser.email || 'нет (кошелёк)';
+  document.getElementById('new-email-input').value = '';
   updatePreviewAvatar();
+  await refreshMfaStatus();
   profileModal.classList.remove('hidden');
 }
 
 document.getElementById('open-my-profile').onclick = openMyProfileModal;
 document.getElementById('open-my-profile-2').onclick = openMyProfileModal;
 document.getElementById('close-profile-modal').onclick = () => profileModal.classList.add('hidden');
+
+document.getElementById('change-email-btn').onclick = async () => {
+  const newEmail = document.getElementById('new-email-input').value.trim();
+  if (!newEmail) {
+    alert('Введи новый Email');
+    return;
+  }
+  const { error } = await sb.auth.updateUser({ email: newEmail });
+  if (error) {
+    alert('Ошибка смены почты: ' + error.message);
+  } else {
+    alert('Запрос отправлен! Подтверди смену по ссылке, которая придёт на новую (и при необходимости старую) почту.');
+    document.getElementById('new-email-input').value = '';
+  }
+};
+
+document.getElementById('mfa-enroll-btn').onclick = async () => {
+  const { data, error } = await sb.auth.mfa.enroll({
+    factorType: 'totp',
+    friendlyName: 'Trebs Chat'
+  });
+  if (error) {
+    alert('Ошибка 2FA: ' + error.message);
+    return;
+  }
+  activeMfaFactorId = data.id;
+  document.getElementById('mfa-qr').src = data.totp.qr_code;
+  document.getElementById('mfa-secret-text').textContent = 'Ключ вручную: ' + data.totp.secret;
+  document.getElementById('mfa-verify-code').value = '';
+  document.getElementById('mfa-setup-box').classList.remove('hidden');
+};
+
+document.getElementById('mfa-confirm-btn').onclick = async () => {
+  const code = document.getElementById('mfa-verify-code').value.trim();
+  if (!code || !activeMfaFactorId) return;
+
+  const { error } = await sb.auth.mfa.challengeAndVerify({
+    factorId: activeMfaFactorId,
+    code: code
+  });
+  if (error) {
+    alert('Неверный код: ' + error.message);
+    return;
+  }
+  alert('2FA успешно включена!');
+  await refreshMfaStatus();
+};
+
+document.getElementById('mfa-disable-btn').onclick = async () => {
+  if (!activeMfaFactorId) return;
+  const { error } = await sb.auth.mfa.unenroll({ factorId: activeMfaFactorId });
+  if (error) {
+    alert('Ошибка отключения 2FA: ' + error.message);
+    return;
+  }
+  alert('2FA отключена.');
+  await refreshMfaStatus();
+};
 
 document.querySelectorAll('.emoji-opt').forEach((btn) => {
   btn.onclick = () => {
@@ -1174,6 +1341,14 @@ async function initChat() {
   if (!session) return;
 
   currentUser = session.user;
+
+  // Если пользователь впервые зашёл через кошелёк и профиля ещё нет — просим выбрать ник
+  const { data: myProf } = await sb.from('profiles').select('id').eq('id', currentUser.id).maybeSingle();
+  if (!myProf) {
+    walletSetupModal.classList.remove('hidden');
+    return;
+  }
+
   await loadAllProfiles();
   await loadMyRooms();
 
