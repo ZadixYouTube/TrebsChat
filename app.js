@@ -59,14 +59,12 @@ let pendingMfaFactorId = null;
 let activeMfaFactorId = null;
 let pendingWalletAddress = null;
 
-// Непрочитанные, уведомления и автообновление
 let unreadCounts = {};
 let totalUnread = 0;
 let currentMessages = [];
 let realtimeStarted = false;
 let initialHtmlSignature = null;
 
-// Звонки WebRTC
 let callChannel = null;
 let peerConnection = null;
 let localStream = null;
@@ -100,7 +98,6 @@ function boostOpusSdp(sdp) {
   );
 }
 
-// Звук и уведомления
 function playBeep(freq, durationMs) {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -162,7 +159,6 @@ async function checkSiteUpdate() {
   } catch (e) {}
 }
 
-// Навигация VK
 document.getElementById('nav-chats-btn').onclick = () => {
   document.getElementById('nav-chats-btn').classList.add('active');
   document.getElementById('nav-members-btn').classList.remove('active');
@@ -185,11 +181,10 @@ document.getElementById('chat-search').oninput = (e) => {
   renderContacts();
 };
 
-// Добавление контакта по @нику
 async function addContactByHandle(rawHandle) {
   const clean = rawHandle.trim().replace(/^@+/, '');
   if (!clean) {
-    alert('Введи ник пользователя, например @User');
+    alert('Введи ник пользователя, например @user');
     return;
   }
 
@@ -244,7 +239,6 @@ async function loadMyContacts() {
   renderContacts();
 }
 
-// Вход по почте и паролю
 document.getElementById('login-btn').onclick = async () => {
   authError.textContent = '';
   const email = document.getElementById('email').value.trim();
@@ -258,7 +252,6 @@ document.getElementById('login-btn').onclick = async () => {
   await checkMfaAndEnter();
 };
 
-// Регистрация по почте (стартовый баланс 0)
 document.getElementById('signup-btn').onclick = async () => {
   authError.textContent = '';
   const email = document.getElementById('email').value.trim();
@@ -291,7 +284,6 @@ document.getElementById('signup-btn').onclick = async () => {
   }
 };
 
-// Вход и регистрация через криптокошелёк (Web3)
 document.getElementById('web3-auth-btn').onclick = async () => {
   authError.textContent = '';
   if (!window.ethereum) {
@@ -370,13 +362,11 @@ document.getElementById('wallet-setup-save-btn').onclick = async () => {
   await initChat();
 };
 
-// Выход
 document.getElementById('logout-btn').onclick = async () => {
   await sb.auth.signOut();
   location.reload();
 };
 
-// Мобильное меню и панели
 document.getElementById('menu-btn').onclick = () => sidebar.classList.add('open');
 document.getElementById('close-sidebar-btn').onclick = () => sidebar.classList.remove('open');
 
@@ -384,7 +374,6 @@ document.getElementById('toggle-transfer-btn').onclick = () => {
   document.getElementById('transfer-bar').classList.toggle('hidden');
 };
 
-// Звонки
 document.getElementById('audio-call-btn').onclick = () => startCall(false);
 document.getElementById('video-call-btn').onclick = () => startCall(true);
 
@@ -858,7 +847,6 @@ async function handleCallSignal(payload) {
   }
 }
 
-// Кошелёк
 walletBtn.onclick = async () => {
   if (!window.ethereum) {
     alert('Установи расширение MetaMask (или открой сайт в браузере кошелька на телефоне).');
@@ -887,7 +875,6 @@ function updateWalletButton(address) {
   }
 }
 
-// Профиль, отображение @юзера, смена почты и 2FA
 async function refreshMfaStatus() {
   const { data: factors } = await sb.auth.mfa.listFactors();
   const verified = factors && factors.totp && factors.totp.find((f) => f.status === 'verified');
@@ -1037,7 +1024,6 @@ document.getElementById('save-profile-btn').onclick = async () => {
   await loadAllProfiles();
 };
 
-// Просмотр чужого профиля + добавление/удаление контакта
 function updateViewContactBtn() {
   if (!viewedProfile) return;
   const btn = document.getElementById('view-contact-btn');
@@ -1096,7 +1082,6 @@ document.getElementById('view-dm-btn').onclick = async () => {
   }
 };
 
-// Личные чаты, группы и отметка прочтения
 async function markRoomAsRead(roomId) {
   const key = roomId || 'global';
   if (unreadCounts[key]) {
@@ -1262,7 +1247,6 @@ async function openDirectMessage(otherProfile) {
   await selectRoom(room.id);
 }
 
-// Создание группы (выбор из контактов)
 document.getElementById('open-group-modal-btn').onclick = () => {
   const picker = document.getElementById('group-members-picker');
   picker.innerHTML = '';
@@ -1272,7 +1256,7 @@ document.getElementById('open-group-modal-btn').onclick = () => {
   if (contactsList.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'subtitle';
-    empty.textContent = 'Сначала добавь кого-нибудь в Контакты по @User';
+    empty.textContent = 'Сначала добавь кого-нибудь в Контакты по @user';
     picker.appendChild(empty);
   } else {
     contactsList.forEach((p) => {
@@ -1326,7 +1310,6 @@ document.getElementById('create-group-btn').onclick = async () => {
   await selectRoom(room.id);
 };
 
-// Перевод монет
 document.getElementById('send-coins-btn').onclick = async () => {
   const recipient = document.getElementById('recipient').value.trim();
   const amount = parseFloat(document.getElementById('amount').value);
@@ -1351,7 +1334,6 @@ document.getElementById('send-coins-btn').onclick = async () => {
   }
 };
 
-// Отправка сообщения
 document.getElementById('message-form').onsubmit = async (e) => {
   e.preventDefault();
   const input = document.getElementById('message-input');
@@ -1490,7 +1472,7 @@ function renderContacts() {
     const empty = document.createElement('p');
     empty.className = 'subtitle';
     empty.style.padding = '8px 12px';
-    empty.textContent = 'Контактов пока нет. Введи @User выше, чтобы добавить!';
+    empty.textContent = 'Контактов пока нет. Введи @user выше, чтобы добавить!';
     membersList.appendChild(empty);
     return;
   }
@@ -1550,7 +1532,6 @@ async function loadAllProfiles() {
   }
 }
 
-// Обменник MILE Coin -> TREB Coin
 document.getElementById('open-exchange-btn').onclick = () => {
   if (!currentProfile) return;
   document.getElementById('exchange-available').textContent = formatCoins(currentProfile.mile_coins, 2) + ' MILE Coin';
