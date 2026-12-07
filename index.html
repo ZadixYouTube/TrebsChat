@@ -4,14 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Trebs Chat</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=7" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
   <div id="app">
+
     <div id="auth-screen" class="card">
-      <div class="brand-logo">⚡ Trebs Chat</div>
-      <p class="subtitle">Веб-мессенджер с внутренней валютой и Web3-кошельком</p>
+      <div class="brand" style="justify-content:center; margin-bottom:4px;">
+        <span class="brandmark">⚡</span><b>Trebs Chat</b>
+      </div>
+      <p class="subtitle center-text">Веб-мессенджер с внутренней валютой и Web3-кошельком</p>
       <input type="email" id="email" placeholder="Email" />
       <input type="password" id="password" placeholder="Пароль (от 6 символов)" />
       <input type="text" id="username" placeholder="Ник (только для регистрации)" />
@@ -23,77 +26,79 @@
       <p id="auth-error" class="error"></p>
     </div>
 
-    <div id="chat-screen" class="hidden">
-      <nav class="vk-nav">
-        <div class="vk-brand">⚡ Trebs Chat</div>
-
-        <div class="vk-nav-links">
-          <button class="vk-nav-btn active" id="nav-chats-btn">💬 <span>Мессенджер</span></button>
-          <button class="vk-nav-btn" id="nav-members-btn">👥 <span>Контакты</span></button>
-          <button class="vk-nav-btn" id="open-exchange-btn">🔄 <span>Обменник</span></button>
-          <button class="vk-nav-btn" id="open-my-profile">⚙️ <span>Профиль</span></button>
-          <button class="vk-nav-btn" id="enable-notif-btn">🔔 <span>Уведомления</span></button>
-        </div>
-
-        <div class="vk-nav-bottom">
-          <div class="vk-wallet-box">
-            <div class="vk-bal-line">
-              <span>TREB Coin</span>
-              <strong id="coin-balance">0</strong>
-            </div>
-            <div class="vk-bal-line">
-              <span>MILE Coin</span>
-              <strong id="mile-balance" class="mile-text">0,00</strong>
-            </div>
+    <main id="chat-screen" class="shell hidden">
+      <!-- Левая панель -->
+      <aside id="sidebar" class="sidebar">
+        <header class="sidehead">
+          <div class="brand">
+            <span class="brandmark">⚡</span><b>Trebs Chat</b>
           </div>
-
-          <div class="vk-me-mini" id="open-my-profile-2">
-            <div class="avatar tiny" id="my-avatar">😎</div>
-            <div class="my-profile-meta">
-              <div class="my-name" id="display-username">Загрузка...</div>
-              <div class="my-sub" id="display-handle">@user</div>
-            </div>
+          <div style="display:flex; gap:4px;">
+            <button id="enable-notif-btn" class="iconbtn" title="Включить уведомления">🔔</button>
+            <button id="open-group-modal-btn" class="iconbtn" title="Создать группу">✏️</button>
+            <button id="close-sidebar-btn" class="iconbtn mobile-only" title="Закрыть">✕</button>
           </div>
+        </header>
 
-          <button id="wallet-btn" class="mini-btn full-btn">🦊 Кошелёк</button>
-          <button id="logout-btn" class="mini-btn full-btn secondary">Выйти</button>
-        </div>
-      </nav>
-
-      <aside id="sidebar" class="vk-list-col">
-        <div class="vk-list-header">
-          <input type="text" id="chat-search" placeholder="🔍 Поиск..." />
-          <button id="open-group-modal-btn" class="icon-btn" title="Создать группу">➕</button>
-          <button id="close-sidebar-btn" class="icon-btn mobile-only" title="Закрыть">✕</button>
+        <div class="search">
+          <span>🔍</span>
+          <input type="text" id="chat-search" placeholder="Поиск" aria-label="Поиск чатов" />
         </div>
 
-        <div id="rooms-tab" class="vk-scroll-list">
+        <div class="filters">
+          <button type="button" class="filter-btn selected" data-filter="all">Все чаты</button>
+          <button type="button" class="filter-btn" data-filter="dm">Личные</button>
+          <button type="button" class="filter-btn" data-filter="group">Группы</button>
+          <button type="button" class="filter-btn" id="nav-members-btn" data-filter="contacts">Контакты</button>
+        </div>
+
+        <section id="rooms-tab" class="chatlist">
           <div id="rooms-list" class="rooms-list"></div>
-        </div>
+        </section>
 
-        <div id="members-tab" class="vk-scroll-list hidden">
-          <div style="padding: 8px; display:flex; gap:6px;">
-            <input type="text" id="add-contact-input" placeholder="@user" style="flex:1; min-width:0; padding:8px 10px;" />
+        <section id="members-tab" class="chatlist hidden">
+          <div style="padding: 4px 8px 10px; display:flex; gap:6px;">
+            <input type="text" id="add-contact-input" placeholder="@ник (напр. @User)" style="flex:1; min-width:0;" />
             <button id="add-contact-btn" class="mini-btn" type="button">➕</button>
           </div>
           <div class="section-label" style="padding: 4px 12px;">Мои контакты (<span id="members-count">0</span>)</div>
           <div id="members-list" class="members-list"></div>
+        </section>
+
+        <div class="wallet-strip">
+          <div class="wallet-coins">
+            <span>💰 <strong id="coin-balance">0</strong> TREB</span>
+            <span>⚡ <strong id="mile-balance">0,00</strong> MILE</span>
+          </div>
+          <div style="display:flex; gap:4px;">
+            <button id="open-exchange-btn" class="mini-btn secondary" title="Обменять MILE → TREB">🔄</button>
+            <button id="wallet-btn" class="mini-btn secondary" title="Кошелёк">🦊</button>
+          </div>
         </div>
+
+        <footer class="profile">
+          <span class="avatar me" id="my-avatar" style="cursor:pointer;">😎</span>
+          <span id="open-my-profile" style="cursor:pointer;">
+            <b id="display-username">Загрузка...</b>
+            <small id="display-handle">@user</small>
+          </span>
+          <button id="open-my-profile-2" class="iconbtn" title="Настройки профиля">⚙️</button>
+          <button id="logout-btn" class="iconbtn" title="Выйти">🚪</button>
+        </footer>
       </aside>
 
-      <main class="chat-main">
-        <header class="chat-header">
-          <div class="header-left">
-            <button id="menu-btn" class="icon-btn mobile-only" title="Чаты">☰</button>
-            <div>
-              <div class="chat-title" id="chat-title">🌐 Общий чат</div>
-              <div class="chat-subtitle" id="header-status">Общий канал</div>
-            </div>
+      <section class="conversation">
+        <header class="topbar">
+          <button id="menu-btn" class="back iconbtn" aria-label="Назад">←</button>
+          <span class="avatar contact" id="topbar-avatar">🌐</span>
+          <div class="person">
+            <b id="chat-title">Общий чат</b>
+            <small id="header-status">Общий канал</small>
           </div>
-          <div class="header-actions">
-            <button id="toggle-transfer-btn" class="icon-btn" title="Перевести монеты">💸</button>
-            <button id="audio-call-btn" class="icon-btn" title="Аудиозвонок">📞</button>
-            <button id="video-call-btn" class="icon-btn" title="Видеозвонок">📹</button>
+          <div class="topactions">
+            <button id="toggle-transfer-btn" class="iconbtn" title="Перевести монеты">💸</button>
+            <button id="audio-call-btn" class="iconbtn" title="Аудиозвонок">📞</button>
+            <button id="video-call-btn" class="iconbtn" title="Видеозвонок">📹</button>
           </div>
         </header>
 
@@ -105,31 +110,29 @@
 
         <div id="messages" class="messages"></div>
 
-        <form id="message-form" class="message-form">
-          <input type="text" id="message-input" placeholder="Напишите сообщение..." autocomplete="off" />
-          <button type="submit">Отправить</button>
+        <form id="message-form" class="composer">
+          <input type="text" id="message-input" placeholder="Сообщение…" autocomplete="off" />
+          <button type="submit" class="send" aria-label="Отправить">➤</button>
         </form>
-      </main>
-    </div>
+      </section>
+    </main>
 
     <div id="profile-modal" class="modal hidden" style="overflow-y:auto;">
       <div class="modal-card" style="max-height:92dvh; overflow-y:auto;">
         <div class="modal-header">
           <h3>Настройка профиля</h3>
-          <button id="close-profile-modal" class="icon-btn">✕</button>
+          <button id="close-profile-modal" class="iconbtn">✕</button>
         </div>
         <div class="avatar-preview-wrap">
           <div class="avatar large" id="preview-avatar">😎</div>
         </div>
-
-        <div style="display:flex; justify-content:center; align-items:center; gap:8px;">
-          <span class="badge" id="profile-handle-badge" style="color:#c084fc; cursor:pointer;" title="Нажми, чтобы скопировать">@user</span>
+        <div style="display:flex; justify-content:center;">
+          <span class="badge" id="profile-handle-badge" style="cursor:pointer;" title="Нажми, чтобы скопировать">@user</span>
         </div>
-
         <label>Отображаемое имя</label>
         <input type="text" id="edit-display-name" placeholder="Например, Александр" maxlength="30" />
         <label>О себе / статус</label>
-        <input type="text" id="edit-bio" placeholder="Чем занимаешься или крипто-статус..." maxlength="80" />
+        <input type="text" id="edit-bio" placeholder="Чем занимаешься или статус..." maxlength="80" />
         <label>Эмодзи аватара</label>
         <div class="emoji-picker" id="emoji-picker">
           <button type="button" class="emoji-opt">😎</button>
@@ -143,9 +146,9 @@
         </div>
         <label>Цвет фона аватара</label>
         <div class="color-picker" id="color-picker">
+          <button type="button" class="color-opt" data-color="#4e91df" style="background:#4e91df"></button>
           <button type="button" class="color-opt" data-color="#8b5cf6" style="background:#8b5cf6"></button>
           <button type="button" class="color-opt" data-color="#22c55e" style="background:#22c55e"></button>
-          <button type="button" class="color-opt" data-color="#3b82f6" style="background:#3b82f6"></button>
           <button type="button" class="color-opt" data-color="#f59e0b" style="background:#f59e0b"></button>
           <button type="button" class="color-opt" data-color="#ef4444" style="background:#ef4444"></button>
           <button type="button" class="color-opt" data-color="#ec4899" style="background:#ec4899"></button>
@@ -196,7 +199,7 @@
       <div class="modal-card">
         <div class="modal-header">
           <h3>Профиль</h3>
-          <button id="close-view-modal" class="icon-btn">✕</button>
+          <button id="close-view-modal" class="iconbtn">✕</button>
         </div>
         <div class="avatar-preview-wrap">
           <div class="avatar large" id="view-avatar">😎</div>
@@ -217,10 +220,10 @@
       <div class="modal-card">
         <div class="modal-header">
           <h3>Новая группа</h3>
-          <button id="close-group-modal" class="icon-btn">✕</button>
+          <button id="close-group-modal" class="iconbtn">✕</button>
         </div>
         <label>Название группы</label>
-        <input type="text" id="group-name-input" placeholder="Например, Крипто-тусовка" maxlength="35" />
+        <input type="text" id="group-name-input" placeholder="Например, Дизайн-команда" maxlength="35" />
         <label>Выбери контакты</label>
         <div id="group-members-picker" class="group-members-picker"></div>
         <button id="create-group-btn" class="full-btn">Создать группу</button>
@@ -231,7 +234,7 @@
       <div class="modal-card">
         <div class="modal-header">
           <h3>Обмен MILE → TREB</h3>
-          <button id="close-exchange-modal" class="icon-btn">✕</button>
+          <button id="close-exchange-modal" class="iconbtn">✕</button>
         </div>
         <p class="subtitle">Курс: 25 MILE Coin = 1 TREB Coin (мин. 0.25 MILE → 0.01 TREB)</p>
         <p class="subtitle">Доступно: <strong id="exchange-available">0,00 MILE Coin</strong></p>
@@ -264,7 +267,7 @@
             <div class="subtitle" id="call-status">Соединение...</div>
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
-            <span class="badge" id="call-earned-miles" style="color:#c084fc;">⚡ +0,00 MILE</span>
+            <span class="badge" id="call-earned-miles">⚡ +0,00 MILE</span>
             <span class="badge" id="call-timer">00:00</span>
           </div>
         </div>
@@ -279,7 +282,7 @@
 
         <div class="audio-settings-bar">
           <select id="mic-select" title="Выбор микрофона"></select>
-          <button id="toggle-ns-btn" class="mini-btn" type="button">🔇 Шумодав: ВКЛ</button>
+          <button id="toggle-ns-btn" class="mini-btn secondary" type="button">🔇 Шумодав: ВКЛ</button>
           <div class="vol-wrap">
             <span>🔊 <strong id="mic-gain-label">100%</strong></span>
             <input type="range" id="mic-gain" min="0" max="1" step="0.05" value="1" />
@@ -287,15 +290,15 @@
         </div>
 
         <div class="call-controls">
-          <button id="toggle-mic-btn" class="icon-btn" title="Микрофон">🎙️</button>
-          <button id="toggle-cam-btn" class="icon-btn" title="Камера">📷</button>
-          <button id="share-screen-btn" class="icon-btn" title="Демонстрация экрана">🖥️</button>
+          <button id="toggle-mic-btn" class="iconbtn" title="Микрофон">🎙️</button>
+          <button id="toggle-cam-btn" class="iconbtn" title="Камера">📷</button>
+          <button id="share-screen-btn" class="iconbtn" title="Демонстрация экрана">🖥️</button>
           <button id="end-call-btn" class="danger-btn">📵 Сбросить</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

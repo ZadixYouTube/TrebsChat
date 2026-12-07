@@ -20,6 +20,7 @@ const membersList = document.getElementById('members-list');
 const membersCount = document.getElementById('members-count');
 const chatTitle = document.getElementById('chat-title');
 const headerStatus = document.getElementById('header-status');
+const topbarAvatar = document.getElementById('topbar-avatar');
 
 const profileModal = document.getElementById('profile-modal');
 const previewAvatar = document.getElementById('preview-avatar');
@@ -52,9 +53,10 @@ let myContactIds = [];
 let myRooms = [];
 let activeRoomId = null;
 let selectedEmoji = '😎';
-let selectedColor = '#8b5cf6';
+let selectedColor = '#4e91df';
 let viewedProfile = null;
 let searchFilter = '';
+let activeFilter = 'all';
 let pendingMfaFactorId = null;
 let activeMfaFactorId = null;
 let pendingWalletAddress = null;
@@ -131,7 +133,8 @@ function notifyUser(title, body) {
 function updateNotifButton() {
   if (!('Notification' in window)) return;
   if (Notification.permission === 'granted') {
-    enableNotifBtn.innerHTML = '🔔 <span>Уведомления: ВКЛ</span>';
+    enableNotifBtn.classList.add('notif-on');
+    enableNotifBtn.title = 'Уведомления включены';
   }
 }
 
@@ -159,21 +162,22 @@ async function checkSiteUpdate() {
   } catch (e) {}
 }
 
-document.getElementById('nav-chats-btn').onclick = () => {
-  document.getElementById('nav-chats-btn').classList.add('active');
-  document.getElementById('nav-members-btn').classList.remove('active');
-  document.getElementById('rooms-tab').classList.remove('hidden');
-  document.getElementById('members-tab').classList.add('hidden');
-  sidebar.classList.add('open');
-};
+document.querySelectorAll('.filter-btn').forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    activeFilter = btn.getAttribute('data-filter');
 
-document.getElementById('nav-members-btn').onclick = () => {
-  document.getElementById('nav-members-btn').classList.add('active');
-  document.getElementById('nav-chats-btn').classList.remove('active');
-  document.getElementById('members-tab').classList.remove('hidden');
-  document.getElementById('rooms-tab').classList.add('hidden');
-  sidebar.classList.add('open');
-};
+    if (activeFilter === 'contacts') {
+      document.getElementById('members-tab').classList.remove('hidden');
+      document.getElementById('rooms-tab').classList.add('hidden');
+    } else {
+      document.getElementById('rooms-tab').classList.remove('hidden');
+      document.getElementById('members-tab').classList.add('hidden');
+      renderRooms();
+    }
+  };
+});
 
 document.getElementById('chat-search').oninput = (e) => {
   searchFilter = e.target.value.trim().toLowerCase();
@@ -184,7 +188,7 @@ document.getElementById('chat-search').oninput = (e) => {
 async function addContactByHandle(rawHandle) {
   const clean = rawHandle.trim().replace(/^@+/, '');
   if (!clean) {
-    alert('Введи ник пользователя, например @user');
+    alert('Введи ник пользователя, например @User');
     return;
   }
 
@@ -580,7 +584,7 @@ function openCallModal(peer, statusText) {
   document.getElementById('call-status').textContent = statusText;
   const av = document.getElementById('call-peer-avatar');
   av.textContent = peer.avatar_emoji || '😎';
-  av.style.background = peer.avatar_color || '#8b5cf6';
+  av.style.background = peer.avatar_color || '#4e91df';
   audioPlaceholder.classList.remove('hidden');
   callEarnedMiles = 0;
   document.getElementById('call-earned-miles').textContent = '⚡ +0,00 MILE';
@@ -815,10 +819,10 @@ async function handleCallSignal(payload) {
 
   if (payload.kind === 'offer') {
     pendingOffer = payload;
-    const caller = profilesMap[payload.from] || { username: 'Участник', avatar_emoji: '😎', avatar_color: '#8b5cf6' };
+    const caller = profilesMap[payload.from] || { username: 'Участник', avatar_emoji: '😎', avatar_color: '#4e91df' };
     const av = document.getElementById('incoming-avatar');
     av.textContent = caller.avatar_emoji || '😎';
-    av.style.background = caller.avatar_color || '#8b5cf6';
+    av.style.background = caller.avatar_color || '#4e91df';
     const callerName = caller.display_name || caller.username;
     document.getElementById('incoming-caller-name').textContent = callerName;
     document.getElementById('incoming-call-type').textContent = payload.isVideo ? '📹 Видеозвонок' : '📞 Аудиозвонок';
@@ -871,7 +875,7 @@ function updateWalletButton(address) {
   if (address) {
     walletBtn.textContent = '🦊 ' + address.slice(0, 6) + '...' + address.slice(-4);
   } else {
-    walletBtn.textContent = '🦊 Кошелёк';
+    walletBtn.textContent = '🦊';
   }
 }
 
@@ -902,7 +906,7 @@ async function openMyProfileModal() {
   editDisplayName.value = currentProfile.display_name || currentProfile.username;
   editBio.value = currentProfile.bio || '';
   selectedEmoji = currentProfile.avatar_emoji || '😎';
-  selectedColor = currentProfile.avatar_color || '#8b5cf6';
+  selectedColor = currentProfile.avatar_color || '#4e91df';
   document.getElementById('profile-handle-badge').textContent = '@' + currentProfile.username + ' 📋';
   document.getElementById('current-email-label').textContent = currentUser.email || 'нет (кошелёк)';
   document.getElementById('new-email-input').value = '';
@@ -922,6 +926,7 @@ document.getElementById('profile-handle-badge').onclick = () => {
 
 document.getElementById('open-my-profile').onclick = openMyProfileModal;
 document.getElementById('open-my-profile-2').onclick = openMyProfileModal;
+document.getElementById('my-avatar').onclick = openMyProfileModal;
 document.getElementById('close-profile-modal').onclick = () => profileModal.classList.add('hidden');
 
 document.getElementById('change-email-btn').onclick = async () => {
@@ -1036,7 +1041,7 @@ function openUserProfile(profile) {
   viewedProfile = profile;
   const viewAvatar = document.getElementById('view-avatar');
   viewAvatar.textContent = profile.avatar_emoji || '😎';
-  viewAvatar.style.background = profile.avatar_color || '#8b5cf6';
+  viewAvatar.style.background = profile.avatar_color || '#4e91df';
 
   document.getElementById('view-display-name').textContent = profile.display_name || profile.username;
   document.getElementById('view-username').textContent = '@' + profile.username;
@@ -1136,14 +1141,14 @@ async function loadMyRooms() {
 
 function getRoomDisplay(room) {
   if (!room) {
-    return { title: 'Общий чат', sub: 'Общий канал', emoji: '🌐', color: '#4c1d95' };
+    return { title: 'Общий чат', sub: 'Общий канал', emoji: '🌐', color: '#4e91df' };
   }
   if (room.is_group) {
     return {
       title: room.name || 'Группа',
       sub: 'Группа • ' + room.members.length + ' уч.',
       emoji: '👥',
-      color: '#6d28d9'
+      color: '#8b5cf6'
     };
   }
   const otherId = room.members.find((id) => id !== currentUser.id);
@@ -1154,7 +1159,7 @@ function getRoomDisplay(room) {
     title: name,
     sub: 'Личный чат • ' + handle,
     emoji: (other && other.avatar_emoji) ? other.avatar_emoji : '💬',
-    color: (other && other.avatar_color) ? other.avatar_color : '#8b5cf6'
+    color: (other && other.avatar_color) ? other.avatar_color : '#4e91df'
   };
 }
 
@@ -1163,43 +1168,48 @@ function renderRooms() {
 
   const allItems = [null].concat(myRooms);
   allItems.forEach((room) => {
+    if (activeFilter === 'dm' && (!room || room.is_group)) return;
+    if (activeFilter === 'group' && (!room || !room.is_group)) return;
+
     const info = getRoomDisplay(room);
     if (searchFilter && info.title.toLowerCase().indexOf(searchFilter) === -1) return;
 
     const rId = room ? room.id : null;
     const key = rId || 'global';
-    const item = document.createElement('div');
-    item.className = 'nav-item' + (activeRoomId === rId ? ' active' : '');
+    const item = document.createElement('button');
+    item.className = 'chatrow' + (activeRoomId === rId ? ' chosen' : '');
     item.onclick = () => selectRoom(rId);
 
-    const av = document.createElement('div');
-    av.className = 'avatar tiny';
+    const av = document.createElement('span');
+    av.className = 'avatar';
     av.textContent = info.emoji;
-    av.style.background = info.color;
+    av.style.setProperty('--avatar', info.color);
 
-    const meta = document.createElement('div');
-    meta.className = 'my-profile-meta';
+    const meta = document.createElement('span');
+    meta.className = 'chatmeta';
 
-    const title = document.createElement('div');
-    title.className = 'member-name';
+    const line = document.createElement('span');
+    line.className = 'chatline';
+
+    const title = document.createElement('b');
     title.textContent = info.title;
-
-    const sub = document.createElement('div');
-    sub.className = 'member-bio';
-    sub.textContent = info.sub;
-
-    meta.appendChild(title);
-    meta.appendChild(sub);
-    item.appendChild(av);
-    item.appendChild(meta);
+    line.appendChild(title);
 
     if (unreadCounts[key] && unreadCounts[key] > 0) {
       const badge = document.createElement('span');
       badge.className = 'unread-badge';
       badge.textContent = unreadCounts[key];
-      item.appendChild(badge);
+      line.appendChild(badge);
     }
 
+    const sub = document.createElement('span');
+    sub.className = 'preview';
+    sub.textContent = info.sub;
+
+    meta.appendChild(line);
+    meta.appendChild(sub);
+    item.appendChild(av);
+    item.appendChild(meta);
     roomsList.appendChild(item);
   });
 }
@@ -1210,8 +1220,10 @@ async function selectRoom(roomId) {
 
   const room = myRooms.find((r) => r.id === roomId) || null;
   const info = getRoomDisplay(room);
-  chatTitle.textContent = info.emoji + ' ' + info.title;
+  chatTitle.textContent = info.title;
   headerStatus.textContent = info.sub;
+  topbarAvatar.textContent = info.emoji;
+  topbarAvatar.style.setProperty('--avatar', info.color);
 
   await markRoomAsRead(roomId);
   renderRooms();
@@ -1256,7 +1268,7 @@ document.getElementById('open-group-modal-btn').onclick = () => {
   if (contactsList.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'subtitle';
-    empty.textContent = 'Сначала добавь кого-нибудь в Контакты по @user';
+    empty.textContent = 'Сначала добавь кого-нибудь в Контакты по @нику';
     picker.appendChild(empty);
   } else {
     contactsList.forEach((p) => {
@@ -1401,47 +1413,45 @@ function appendMessage(msg) {
   }
 
   const authorProfile = profilesMap[msg.user_id];
+  const isMine = msg.user_id === currentUser.id;
   const row = document.createElement('div');
-  row.className = 'msg-row' + (msg.user_id === currentUser.id ? ' mine' : '');
+  row.className = 'msg-row' + (isMine ? ' mine' : '');
 
   const av = document.createElement('div');
   av.className = 'avatar tiny';
   av.textContent = (authorProfile && authorProfile.avatar_emoji) ? authorProfile.avatar_emoji : '😎';
-  av.style.background = (authorProfile && authorProfile.avatar_color) ? authorProfile.avatar_color : '#334155';
+  av.style.setProperty('--avatar', (authorProfile && authorProfile.avatar_color) ? authorProfile.avatar_color : '#4e91df');
+  av.style.cursor = 'pointer';
   av.onclick = () => openUserProfile(authorProfile);
 
   const bubble = document.createElement('div');
-  bubble.className = 'msg' + (msg.msg_type === 'call' ? ' call-msg' : '');
+  bubble.className = 'bubble' + (msg.msg_type === 'call' ? ' call-msg' : '');
 
-  const top = document.createElement('div');
-  top.className = 'msg-top';
+  if (!isMine) {
+    const author = document.createElement('span');
+    author.className = 'author';
+    author.textContent = (authorProfile && authorProfile.display_name) ? authorProfile.display_name : msg.username;
+    author.onclick = () => openUserProfile(authorProfile);
+    bubble.appendChild(author);
+  }
 
-  const author = document.createElement('span');
-  author.className = 'author';
-  author.textContent = (authorProfile && authorProfile.display_name) ? authorProfile.display_name : msg.username;
-  author.onclick = () => openUserProfile(authorProfile);
+  const text = document.createElement('div');
+  text.textContent = msg.content;
+  bubble.appendChild(text);
 
-  const time = document.createElement('span');
-  time.className = 'time';
-  time.textContent = formatTime(msg.created_at);
+  const meta = document.createElement('small');
+  meta.textContent = formatTime(msg.created_at) + ' ';
 
-  top.appendChild(author);
-  top.appendChild(time);
-
-  if (msg.user_id === currentUser.id && activeRoomId !== null) {
+  if (isMine && activeRoomId !== null) {
     const ticks = document.createElement('span');
     const read = isMessageRead(msg);
     ticks.className = 'read-ticks' + (read ? ' read' : '');
     ticks.setAttribute('data-msg-id', msg.id);
     ticks.textContent = read ? '✓✓' : '✓';
-    top.appendChild(ticks);
+    meta.appendChild(ticks);
   }
 
-  const text = document.createElement('div');
-  text.textContent = msg.content;
-
-  bubble.appendChild(top);
-  bubble.appendChild(text);
+  bubble.appendChild(meta);
   row.appendChild(av);
   row.appendChild(bubble);
 
@@ -1472,7 +1482,7 @@ function renderContacts() {
     const empty = document.createElement('p');
     empty.className = 'subtitle';
     empty.style.padding = '8px 12px';
-    empty.textContent = 'Контактов пока нет. Введи @user выше, чтобы добавить!';
+    empty.textContent = 'Контактов пока нет. Введи @ник выше, чтобы добавить!';
     membersList.appendChild(empty);
     return;
   }
@@ -1481,28 +1491,32 @@ function renderContacts() {
     const label = ((p.display_name || '') + ' ' + p.username).toLowerCase();
     if (searchFilter && label.indexOf(searchFilter) === -1) return;
 
-    const item = document.createElement('div');
-    item.className = 'member-item';
+    const item = document.createElement('button');
+    item.className = 'chatrow';
     item.onclick = () => openUserProfile(p);
 
-    const av = document.createElement('div');
-    av.className = 'avatar tiny';
+    const av = document.createElement('span');
+    av.className = 'avatar';
     av.textContent = p.avatar_emoji || '😎';
-    av.style.background = p.avatar_color || '#8b5cf6';
+    av.style.setProperty('--avatar', p.avatar_color || '#4e91df');
 
-    const info = document.createElement('div');
-    const name = document.createElement('div');
-    name.className = 'member-name';
+    const meta = document.createElement('span');
+    meta.className = 'chatmeta';
+
+    const line = document.createElement('span');
+    line.className = 'chatline';
+    const name = document.createElement('b');
     name.textContent = p.display_name || p.username;
+    line.appendChild(name);
 
-    const bio = document.createElement('div');
-    bio.className = 'member-bio';
+    const bio = document.createElement('span');
+    bio.className = 'preview';
     bio.textContent = p.bio || '@' + p.username;
 
-    info.appendChild(name);
-    info.appendChild(bio);
+    meta.appendChild(line);
+    meta.appendChild(bio);
     item.appendChild(av);
-    item.appendChild(info);
+    item.appendChild(meta);
     membersList.appendChild(item);
   });
 }
@@ -1525,7 +1539,7 @@ async function loadAllProfiles() {
     displayUsername.textContent = currentProfile.display_name || currentProfile.username;
     displayHandle.textContent = '@' + currentProfile.username;
     myAvatar.textContent = currentProfile.avatar_emoji || '😎';
-    myAvatar.style.background = currentProfile.avatar_color || '#8b5cf6';
+    myAvatar.style.setProperty('--avatar', currentProfile.avatar_color || '#4e91df');
     coinBalance.textContent = formatCoins(currentProfile.coins, 0);
     mileBalance.textContent = formatCoins(currentProfile.mile_coins, 2);
     updateWalletButton(currentProfile.wallet_address);
