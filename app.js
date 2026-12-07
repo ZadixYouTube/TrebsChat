@@ -23,6 +23,7 @@ const headerStatus = document.getElementById('header-status');
 const topbarAvatar = document.getElementById('topbar-avatar');
 
 const profileModal = document.getElementById('profile-modal');
+const settingsModal = document.getElementById('settings-modal');
 const previewAvatar = document.getElementById('preview-avatar');
 const editDisplayName = document.getElementById('edit-display-name');
 const editBio = document.getElementById('edit-bio');
@@ -92,6 +93,25 @@ const rtcConfig = {
     { urls: 'stun:stun1.l.google.com:19302' }
   ]
 };
+
+function applyTheme(theme) {
+  if (!theme || theme === 'purple') {
+    document.body.removeAttribute('data-theme');
+    theme = 'purple';
+  } else {
+    document.body.setAttribute('data-theme', theme);
+  }
+  localStorage.setItem('trebs_theme', theme);
+  document.querySelectorAll('.theme-opt').forEach((btn) => {
+    btn.classList.toggle('active-theme', btn.getAttribute('data-theme') === theme);
+  });
+}
+
+applyTheme(localStorage.getItem('trebs_theme') || 'purple');
+
+document.querySelectorAll('.theme-opt').forEach((btn) => {
+  btn.onclick = () => applyTheme(btn.getAttribute('data-theme'));
+});
 
 function boostOpusSdp(sdp) {
   return sdp.replace(
@@ -879,6 +899,70 @@ function updateWalletButton(address) {
   }
 }
 
+document.getElementById('open-my-profile').onclick = () => {
+  if (!currentProfile) return;
+  editDisplayName.value = currentProfile.display_name || currentProfile.username;
+  editBio.value = currentProfile.bio || '';
+  selectedEmoji = currentProfile.avatar_emoji || '😎';
+  selectedColor = currentProfile.avatar_color || '#4e91df';
+  document.getElementById('profile-handle-badge').textContent = '@' + currentProfile.username + ' 📋';
+  updatePreviewAvatar();
+  profileModal.classList.remove('hidden');
+};
+
+document.getElementById('close-profile-modal').onclick = () => profileModal.classList.add('hidden');
+
+document.getElementById('profile-handle-badge').onclick = () => {
+  if (!currentProfile) return;
+  const handle = '@' + currentProfile.username;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(handle);
+    alert('Скопировано: ' + handle);
+  }
+};
+
+document.querySelectorAll('.emoji-opt').forEach((btn) => {
+  btn.onclick = () => {
+    selectedEmoji = btn.textContent;
+    updatePreviewAvatar();
+  };
+});
+
+document.querySelectorAll('.color-opt').forEach((btn) => {
+  btn.onclick = () => {
+    selectedColor = btn.getAttribute('data-color');
+    updatePreviewAvatar();
+  };
+});
+
+function updatePreviewAvatar() {
+  previewAvatar.textContent = selectedEmoji;
+  previewAvatar.style.background = selectedColor;
+}
+
+document.getElementById('save-profile-btn').onclick = async () => {
+  const newName = editDisplayName.value.trim() || currentProfile.username;
+  const newBio = editBio.value.trim();
+
+  const { error } = await sb
+    .from('profiles')
+    .update({
+      display_name: newName,
+      bio: newBio,
+      avatar_emoji: selectedEmoji,
+      avatar_color: selectedColor
+    })
+    .eq('id', currentUser.id);
+
+  if (error) {
+    alert('Ошибка сохранения: ' + error.message);
+    return;
+  }
+
+  profileModal.classList.add('hidden');
+  await loadAllProfiles();
+};
+
 async function refreshMfaStatus() {
   const { data: factors } = await sb.auth.mfa.listFactors();
   const verified = factors && factors.totp && factors.totp.find((f) => f.status === 'verified');
@@ -901,33 +985,15 @@ async function refreshMfaStatus() {
   }
 }
 
-async function openMyProfileModal() {
-  if (!currentProfile) return;
-  editDisplayName.value = currentProfile.display_name || currentProfile.username;
-  editBio.value = currentProfile.bio || '';
-  selectedEmoji = currentProfile.avatar_emoji || '😎';
-  selectedColor = currentProfile.avatar_color || '#4e91df';
-  document.getElementById('profile-handle-badge').textContent = '@' + currentProfile.username + ' 📋';
+document.getElementById('open-settings-btn').onclick = async () => {
+  if (!currentUser) return;
   document.getElementById('current-email-label').textContent = currentUser.email || 'нет (кошелёк)';
   document.getElementById('new-email-input').value = '';
-  updatePreviewAvatar();
   await refreshMfaStatus();
-  profileModal.classList.remove('hidden');
-}
-
-document.getElementById('profile-handle-badge').onclick = () => {
-  if (!currentProfile) return;
-  const handle = '@' + currentProfile.username;
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(handle);
-    alert('Скопировано: ' + handle);
-  }
+  settingsModal.classList.remove('hidden');
 };
 
-document.getElementById('open-my-profile').onclick = openMyProfileModal;
-document.getElementById('open-my-profile-2').onclick = openMyProfileModal;
-document.getElementById('my-avatar').onclick = openMyProfileModal;
-document.getElementById('close-profile-modal').onclick = () => profileModal.classList.add('hidden');
+document.getElementById('close-settings-modal').onclick = () => settingsModal.classList.add('hidden');
 
 document.getElementById('change-email-btn').onclick = async () => {
   const newEmail = document.getElementById('new-email-input').value.trim();
@@ -985,48 +1051,6 @@ document.getElementById('mfa-disable-btn').onclick = async () => {
   }
   alert('2FA отключена.');
   await refreshMfaStatus();
-};
-
-document.querySelectorAll('.emoji-opt').forEach((btn) => {
-  btn.onclick = () => {
-    selectedEmoji = btn.textContent;
-    updatePreviewAvatar();
-  };
-});
-
-document.querySelectorAll('.color-opt').forEach((btn) => {
-  btn.onclick = () => {
-    selectedColor = btn.getAttribute('data-color');
-    updatePreviewAvatar();
-  };
-});
-
-function updatePreviewAvatar() {
-  previewAvatar.textContent = selectedEmoji;
-  previewAvatar.style.background = selectedColor;
-}
-
-document.getElementById('save-profile-btn').onclick = async () => {
-  const newName = editDisplayName.value.trim() || currentProfile.username;
-  const newBio = editBio.value.trim();
-
-  const { error } = await sb
-    .from('profiles')
-    .update({
-      display_name: newName,
-      bio: newBio,
-      avatar_emoji: selectedEmoji,
-      avatar_color: selectedColor
-    })
-    .eq('id', currentUser.id);
-
-  if (error) {
-    alert('Ошибка сохранения: ' + error.message);
-    return;
-  }
-
-  profileModal.classList.add('hidden');
-  await loadAllProfiles();
 };
 
 function updateViewContactBtn() {
