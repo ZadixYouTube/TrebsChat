@@ -52,12 +52,15 @@ let profilesMap = {};
 let allProfiles = [];
 let myContactIds = [];
 let myRooms = [];
+let mySubscribedRoomIds = [];
 let activeRoomId = null;
 let selectedEmoji = '😎';
 let selectedColor = '#4e91df';
+let selectedAvatarUrl = null;
 let viewedProfile = null;
 let searchFilter = '';
 let activeFilter = 'all';
+let createRoomType = 'group';
 let pendingMfaFactorId = null;
 let activeMfaFactorId = null;
 let pendingWalletAddress = null;
@@ -93,6 +96,48 @@ const rtcConfig = {
     { urls: 'stun:stun1.l.google.com:19302' }
   ]
 };
+
+function setAvatarElement(el, photoUrl, emoji, color) {
+  el.innerHTML = '';
+  if (photoUrl) {
+    el.style.background = 'transparent';
+    el.style.setProperty('--avatar', 'transparent');
+    const img = document.createElement('img');
+    img.src = photoUrl;
+    img.className = 'avatar-img';
+    el.appendChild(img);
+  } else {
+    const bg = color || '#4e91df';
+    el.style.background = bg;
+    el.style.setProperty('--avatar', bg);
+    el.textContent = emoji || '😎';
+  }
+}
+
+function compressAvatarFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = reject;
+      img.src = ev.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
 
 function applyTheme(theme) {
   if (!theme || theme === 'purple') {
@@ -404,7 +449,7 @@ document.getElementById('video-call-btn').onclick = () => startCall(true);
 function getActiveDmPeer() {
   if (!activeRoomId) return null;
   const room = myRooms.find((r) => r.id === activeRoomId);
-  if (!room || room.is_group) return null;
+  if (!room || room.is_group || room.is_channel) return null;
   const otherId = room.members.find((id) => id !== currentUser.id);
   return profilesMap[otherId] || null;
 }
@@ -603,8 +648,7 @@ function openCallModal(peer, statusText) {
   document.getElementById('call-peer-name').textContent = peer.display_name || peer.username;
   document.getElementById('call-status').textContent = statusText;
   const av = document.getElementById('call-peer-avatar');
-  av.textContent = peer.avatar_emoji || '😎';
-  av.style.background = peer.avatar_color || '#4e91df';
+  setAvatarElement(av, peer.avatar_url, peer.avatar_emoji, peer.avatar_color);
   audioPlaceholder.classList.remove('hidden');
   callEarnedMiles = 0;
   document.getElementById('call-earned-miles').textContent = '⚡ +0,00 MILE';
@@ -841,8 +885,7 @@ async function handleCallSignal(payload) {
     pendingOffer = payload;
     const caller = profilesMap[payload.from] || { username: 'Участник', avatar_emoji: '😎', avatar_color: '#4e91df' };
     const av = document.getElementById('incoming-avatar');
-    av.textContent = caller.avatar_emoji || '😎';
-    av.style.background = caller.avatar_color || '#4e91df';
+    setAvatarElement(av, caller.avatar_url, caller.avatar_emoji, caller.avatar_color);
     const callerName = caller.display_name || caller.username;
     document.getElementById('incoming-caller-name').textContent = callerName;
     document.getElementById('incoming-call-type').textContent = payload.isVideo ? '📹 Видеозвонок' : '📞 Аудиозвонок';
@@ -905,6 +948,7 @@ document.getElementById('open-my-profile').onclick = () => {
   editBio.value = currentProfile.bio || '';
   selectedEmoji = currentProfile.avatar_emoji || '😎';
   selectedColor = currentProfile.avatar_color || '#4e91df';
+  selectedAvatarUrl = currentProfile.avatar_url || null;
   document.getElementById('profile-handle-badge').textContent = '@' + currentProfile.username + ' 📋';
   updatePreviewAvatar();
   profileModal.classList.remove('hidden');
@@ -921,9 +965,27 @@ document.getElementById('profile-handle-badge').onclick = () => {
   }
 };
 
+document.getElementById('avatar-file-input').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    selectedAvatarUrl = await compressAvatarFile(file);
+    updatePreviewAvatar();
+  } catch (err) {
+    alert('Не удалось загрузить картинку');
+  }
+};
+
+document.getElementById('reset-avatar-photo-btn').onclick = () => {
+  selectedAvatarUrl = null;
+  document.getElementById('avatar-file-input').value = '';
+  updatePreviewAvatar();
+};
+
 document.querySelectorAll('.emoji-opt').forEach((btn) => {
   btn.onclick = () => {
     selectedEmoji = btn.textContent;
+    selectedAvatarUrl = null;
     updatePreviewAvatar();
   };
 });
@@ -936,8 +998,8 @@ document.querySelectorAll('.color-opt').forEach((btn) => {
 });
 
 function updatePreviewAvatar() {
-  previewAvatar.textContent = selectedEmoji;
-  previewAvatar.style.background = selectedColor;
+  setAvatarElement(previewAvatar, selectedAvatarUrl, selectedEmoji, selectedColor);
+  document.getElementById('reset-avatar-photo-btn').classList.toggle('hidden', !selectedAvatarUrl);
 }
 
 document.getElementById('save-profile-btn').onclick = async () => {
@@ -950,7 +1012,8 @@ document.getElementById('save-profile-btn').onclick = async () => {
       display_name: newName,
       bio: newBio,
       avatar_emoji: selectedEmoji,
-      avatar_color: selectedColor
+      avatar_color: selectedColor,
+      avatar_url: selectedAvatarUrl
     })
     .eq('id', currentUser.id);
 
@@ -1064,8 +1127,7 @@ function openUserProfile(profile) {
   if (!profile) return;
   viewedProfile = profile;
   const viewAvatar = document.getElementById('view-avatar');
-  viewAvatar.textContent = profile.avatar_emoji || '😎';
-  viewAvatar.style.background = profile.avatar_color || '#4e91df';
+  setAvatarElement(viewAvatar, profile.avatar_url, profile.avatar_emoji, profile.avatar_color);
 
   document.getElementById('view-display-name').textContent = profile.display_name || profile.username;
   document.getElementById('view-username').textContent = '@' + profile.username;
@@ -1129,21 +1191,26 @@ async function markRoomAsRead(roomId) {
 }
 
 async function loadMyRooms() {
-  const { data: memberships } = await sb
-    .from('room_members')
-    .select('room_id')
-    .eq('user_id', currentUser.id);
+  const [membershipsRes, channelsRes] = await Promise.all([
+    sb.from('room_members').select('room_id').eq('user_id', currentUser.id),
+    sb.from('rooms').select('*').eq('is_channel', true)
+  ]);
 
-  if (!memberships || memberships.length === 0) {
+  const myIds = (membershipsRes.data || []).map((m) => m.room_id);
+  mySubscribedRoomIds = myIds;
+
+  const channelIds = (channelsRes.data || []).map((c) => c.id);
+  const allRoomIds = Array.from(new Set(myIds.concat(channelIds)));
+
+  if (allRoomIds.length === 0) {
     myRooms = [];
     renderRooms();
     return;
   }
 
-  const roomIds = memberships.map((m) => m.room_id);
   const [roomsRes, membersRes] = await Promise.all([
-    sb.from('rooms').select('*').in('id', roomIds),
-    sb.from('room_members').select('*').in('room_id', roomIds)
+    sb.from('rooms').select('*').in('id', allRoomIds),
+    sb.from('room_members').select('*').in('room_id', allRoomIds)
   ]);
 
   myRooms = (roomsRes.data || []).map((r) => {
@@ -1154,6 +1221,9 @@ async function loadMyRooms() {
       id: r.id,
       name: r.name,
       is_group: r.is_group,
+      is_channel: r.is_channel,
+      description: r.description,
+      created_by: r.created_by,
       members: rm.map((m) => m.user_id),
       readMap: readMap
     };
@@ -1161,18 +1231,29 @@ async function loadMyRooms() {
 
   renderRooms();
   refreshReadTicks();
+  updateComposerForRoom();
 }
 
 function getRoomDisplay(room) {
   if (!room) {
-    return { title: 'Общий чат', sub: 'Общий канал', emoji: '🌐', color: '#4e91df' };
+    return { title: 'Общий чат', sub: 'Общий канал', emoji: '🌐', color: '#4e91df', photo: null };
+  }
+  if (room.is_channel) {
+    return {
+      title: room.name || 'Канал',
+      sub: room.description || ('Канал • ' + room.members.length + ' подп.'),
+      emoji: '📢',
+      color: '#a855f7',
+      photo: null
+    };
   }
   if (room.is_group) {
     return {
       title: room.name || 'Группа',
       sub: 'Группа • ' + room.members.length + ' уч.',
       emoji: '👥',
-      color: '#8b5cf6'
+      color: '#8b5cf6',
+      photo: null
     };
   }
   const otherId = room.members.find((id) => id !== currentUser.id);
@@ -1183,7 +1264,8 @@ function getRoomDisplay(room) {
     title: name,
     sub: 'Личный чат • ' + handle,
     emoji: (other && other.avatar_emoji) ? other.avatar_emoji : '💬',
-    color: (other && other.avatar_color) ? other.avatar_color : '#4e91df'
+    color: (other && other.avatar_color) ? other.avatar_color : '#4e91df',
+    photo: other ? other.avatar_url : null
   };
 }
 
@@ -1192,8 +1274,10 @@ function renderRooms() {
 
   const allItems = [null].concat(myRooms);
   allItems.forEach((room) => {
-    if (activeFilter === 'dm' && (!room || room.is_group)) return;
-    if (activeFilter === 'group' && (!room || !room.is_group)) return;
+    if (activeFilter === 'all' && room && room.is_channel && !mySubscribedRoomIds.includes(room.id)) return;
+    if (activeFilter === 'dm' && (!room || room.is_group || room.is_channel)) return;
+    if (activeFilter === 'group' && (!room || !room.is_group || room.is_channel)) return;
+    if (activeFilter === 'channel' && (!room || !room.is_channel)) return;
 
     const info = getRoomDisplay(room);
     if (searchFilter && info.title.toLowerCase().indexOf(searchFilter) === -1) return;
@@ -1206,8 +1290,7 @@ function renderRooms() {
 
     const av = document.createElement('span');
     av.className = 'avatar';
-    av.textContent = info.emoji;
-    av.style.setProperty('--avatar', info.color);
+    setAvatarElement(av, info.photo, info.emoji, info.color);
 
     const meta = document.createElement('span');
     meta.className = 'chatmeta';
@@ -1238,6 +1321,31 @@ function renderRooms() {
   });
 }
 
+function updateComposerForRoom() {
+  const room = myRooms.find((r) => r.id === activeRoomId) || null;
+  const msgForm = document.getElementById('message-form');
+  const readonlyBar = document.getElementById('channel-readonly-bar');
+  const subBtn = document.getElementById('channel-sub-btn');
+
+  if (room && room.is_channel && room.created_by !== currentUser.id) {
+    msgForm.classList.add('hidden');
+    readonlyBar.classList.remove('hidden');
+    const isSub = mySubscribedRoomIds.includes(room.id);
+    subBtn.textContent = isSub ? 'Отписаться' : 'Подписаться';
+    subBtn.onclick = async () => {
+      if (isSub) {
+        await sb.from('room_members').delete().eq('room_id', room.id).eq('user_id', currentUser.id);
+      } else {
+        await sb.from('room_members').insert({ room_id: room.id, user_id: currentUser.id });
+      }
+      await loadMyRooms();
+    };
+  } else {
+    msgForm.classList.remove('hidden');
+    readonlyBar.classList.add('hidden');
+  }
+}
+
 async function selectRoom(roomId) {
   activeRoomId = roomId;
   sidebar.classList.remove('open');
@@ -1246,9 +1354,9 @@ async function selectRoom(roomId) {
   const info = getRoomDisplay(room);
   chatTitle.textContent = info.title;
   headerStatus.textContent = info.sub;
-  topbarAvatar.textContent = info.emoji;
-  topbarAvatar.style.setProperty('--avatar', info.color);
+  setAvatarElement(topbarAvatar, info.photo, info.emoji, info.color);
 
+  updateComposerForRoom();
   await markRoomAsRead(roomId);
   renderRooms();
   await loadMessages();
@@ -1256,7 +1364,7 @@ async function selectRoom(roomId) {
 
 async function openDirectMessage(otherProfile) {
   const existing = myRooms.find(
-    (r) => !r.is_group && r.members.length === 2 && r.members.includes(otherProfile.id)
+    (r) => !r.is_group && !r.is_channel && r.members.length === 2 && r.members.includes(otherProfile.id)
   );
   if (existing) {
     await selectRoom(existing.id);
@@ -1265,7 +1373,7 @@ async function openDirectMessage(otherProfile) {
 
   const { data: room, error } = await sb
     .from('rooms')
-    .insert({ is_group: false, created_by: currentUser.id })
+    .insert({ is_group: false, is_channel: false, created_by: currentUser.id })
     .select()
     .single();
 
@@ -1283,10 +1391,27 @@ async function openDirectMessage(otherProfile) {
   await selectRoom(room.id);
 }
 
+function setCreateRoomType(type) {
+  createRoomType = type;
+  const isChan = type === 'channel';
+  document.getElementById('mode-group-btn').className = isChan ? 'small secondary' : 'small';
+  document.getElementById('mode-channel-btn').className = isChan ? 'small' : 'small secondary';
+  document.getElementById('room-name-label').textContent = isChan ? 'Название канала' : 'Название группы';
+  document.getElementById('group-name-input').placeholder = isChan ? 'Например, Новости Trebs' : 'Например, Дизайн-команда';
+  document.getElementById('channel-desc-wrap').classList.toggle('hidden', !isChan);
+  document.getElementById('group-members-wrap').classList.toggle('hidden', isChan);
+  document.getElementById('create-group-btn').textContent = isChan ? 'Создать канал' : 'Создать группу';
+}
+
+document.getElementById('mode-group-btn').onclick = () => setCreateRoomType('group');
+document.getElementById('mode-channel-btn').onclick = () => setCreateRoomType('channel');
+
 document.getElementById('open-group-modal-btn').onclick = () => {
+  setCreateRoomType('group');
   const picker = document.getElementById('group-members-picker');
   picker.innerHTML = '';
   document.getElementById('group-name-input').value = '';
+  document.getElementById('channel-desc-input').value = '';
 
   const contactsList = myContactIds.map((id) => profilesMap[id]).filter(Boolean);
   if (contactsList.length === 0) {
@@ -1320,19 +1445,30 @@ document.getElementById('close-group-modal').onclick = () => groupModal.classLis
 document.getElementById('create-group-btn').onclick = async () => {
   const name = document.getElementById('group-name-input').value.trim();
   if (!name) {
-    alert('Введи название группы');
+    alert('Введи название');
     return;
   }
 
-  const checked = Array.from(document.querySelectorAll('#group-members-picker input:checked')).map((c) => c.value);
+  const isChan = createRoomType === 'channel';
+  const desc = document.getElementById('channel-desc-input').value.trim();
+  const checked = isChan
+    ? []
+    : Array.from(document.querySelectorAll('#group-members-picker input:checked')).map((c) => c.value);
+
   const { data: room, error } = await sb
     .from('rooms')
-    .insert({ name: name, is_group: true, created_by: currentUser.id })
+    .insert({
+      name: name,
+      is_group: !isChan,
+      is_channel: isChan,
+      description: desc,
+      created_by: currentUser.id
+    })
     .select()
     .single();
 
   if (error) {
-    alert('Ошибка создания группы: ' + error.message);
+    alert('Ошибка создания: ' + error.message);
     return;
   }
 
@@ -1443,8 +1579,12 @@ function appendMessage(msg) {
 
   const av = document.createElement('div');
   av.className = 'avatar tiny';
-  av.textContent = (authorProfile && authorProfile.avatar_emoji) ? authorProfile.avatar_emoji : '😎';
-  av.style.setProperty('--avatar', (authorProfile && authorProfile.avatar_color) ? authorProfile.avatar_color : '#4e91df');
+  setAvatarElement(
+    av,
+    authorProfile ? authorProfile.avatar_url : null,
+    authorProfile ? authorProfile.avatar_emoji : '😎',
+    authorProfile ? authorProfile.avatar_color : '#4e91df'
+  );
   av.style.cursor = 'pointer';
   av.onclick = () => openUserProfile(authorProfile);
 
@@ -1521,8 +1661,7 @@ function renderContacts() {
 
     const av = document.createElement('span');
     av.className = 'avatar';
-    av.textContent = p.avatar_emoji || '😎';
-    av.style.setProperty('--avatar', p.avatar_color || '#4e91df');
+    setAvatarElement(av, p.avatar_url, p.avatar_emoji, p.avatar_color);
 
     const meta = document.createElement('span');
     meta.className = 'chatmeta';
@@ -1562,8 +1701,7 @@ async function loadAllProfiles() {
     currentProfile = profilesMap[currentUser.id];
     displayUsername.textContent = currentProfile.display_name || currentProfile.username;
     displayHandle.textContent = '@' + currentProfile.username;
-    myAvatar.textContent = currentProfile.avatar_emoji || '😎';
-    myAvatar.style.setProperty('--avatar', currentProfile.avatar_color || '#4e91df');
+    setAvatarElement(myAvatar, currentProfile.avatar_url, currentProfile.avatar_emoji, currentProfile.avatar_color);
     coinBalance.textContent = formatCoins(currentProfile.coins, 0);
     mileBalance.textContent = formatCoins(currentProfile.mile_coins, 2);
     updateWalletButton(currentProfile.wallet_address);

@@ -999,3 +999,36 @@ button.small {
     max-width: 86%;
   }
 }
+
+.avatar {
+  overflow: hidden;
+}
+
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.modal-header h3 {
+  font-family: 'Manrope', sans-serif;
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.channel-readonly {
+  height: 58px;
+  flex-shrink: 0;
+  margin: 10px 20px 16px;
+  background: var(--bg-shell);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}

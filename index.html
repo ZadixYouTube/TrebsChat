@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Trebs Chat</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -33,7 +33,7 @@
           </div>
           <div style="display:flex; gap:4px;">
             <button id="enable-notif-btn" class="iconbtn" title="Включить уведомления">🔔</button>
-            <button id="open-group-modal-btn" class="iconbtn" title="Создать группу">✏️</button>
+            <button id="open-group-modal-btn" class="iconbtn" title="Создать группу или канал">✏️</button>
             <button id="close-sidebar-btn" class="iconbtn mobile-only" title="Закрыть">✕</button>
           </div>
         </header>
@@ -44,9 +44,10 @@
         </div>
 
         <div class="filters">
-          <button type="button" class="filter-btn selected" data-filter="all">Все чаты</button>
+          <button type="button" class="filter-btn selected" data-filter="all">Все</button>
           <button type="button" class="filter-btn" data-filter="dm">Личные</button>
           <button type="button" class="filter-btn" data-filter="group">Группы</button>
+          <button type="button" class="filter-btn" data-filter="channel">Каналы</button>
           <button type="button" class="filter-btn" id="nav-members-btn" data-filter="contacts">Контакты</button>
         </div>
 
@@ -109,6 +110,11 @@
 
         <div id="messages" class="messages"></div>
 
+        <div id="channel-readonly-bar" class="channel-readonly hidden">
+          <span>📢 Публиковать посты может только автор канала</span>
+          <button id="channel-sub-btn" class="mini-btn" type="button">Подписаться</button>
+        </div>
+
         <form id="message-form" class="composer">
           <input type="text" id="message-input" placeholder="Сообщение…" autocomplete="off" />
           <button type="submit" class="send" aria-label="Отправить">➤</button>
@@ -116,8 +122,8 @@
       </section>
     </main>
 
-    <div id="profile-modal" class="modal hidden">
-      <div class="modal-card">
+    <div id="profile-modal" class="modal hidden" style="overflow-y:auto;">
+      <div class="modal-card" style="max-height:92dvh; overflow-y:auto;">
         <div class="modal-header">
           <h3>Мой профиль</h3>
           <button id="close-profile-modal" class="iconbtn">✕</button>
@@ -125,14 +131,20 @@
         <div class="avatar-preview-wrap">
           <div class="avatar large" id="preview-avatar">😎</div>
         </div>
-        <div style="display:flex; justify-content:center;">
+        <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
           <span class="badge" id="profile-handle-badge" style="cursor:pointer;" title="Нажми, чтобы скопировать">@user</span>
+          <label class="mini-btn secondary" style="cursor:pointer; display:inline-flex; align-items:center;">
+            📷 Загрузить фото
+            <input type="file" id="avatar-file-input" accept="image/*" class="hidden" />
+          </label>
+          <button type="button" id="reset-avatar-photo-btn" class="mini-btn secondary hidden">✕ Убрать фото</button>
         </div>
+
         <label>Отображаемое имя</label>
         <input type="text" id="edit-display-name" placeholder="Например, Александр" maxlength="30" />
         <label>О себе / статус</label>
         <input type="text" id="edit-bio" placeholder="Чем занимаешься или статус..." maxlength="80" />
-        <label>Эмодзи аватара</label>
+        <label>Эмодзи аватара (если без фото)</label>
         <div class="emoji-picker" id="emoji-picker">
           <button type="button" class="emoji-opt">😎</button>
           <button type="button" class="emoji-opt">🦊</button>
@@ -163,7 +175,6 @@
           <h3>Настройки</h3>
           <button id="close-settings-modal" class="iconbtn">✕</button>
         </div>
-
         <label>Оформление (тема)</label>
         <div class="theme-grid">
           <button type="button" class="theme-opt secondary" data-theme="purple">🟣 Фиолетовая</button>
@@ -238,13 +249,28 @@
     <div id="group-modal" class="modal hidden">
       <div class="modal-card">
         <div class="modal-header">
-          <h3>Новая группа</h3>
+          <h3>Создать чат</h3>
           <button id="close-group-modal" class="iconbtn">✕</button>
         </div>
-        <label>Название группы</label>
+
+        <div class="auth-buttons">
+          <button type="button" id="mode-group-btn" class="small">👥 Группа</button>
+          <button type="button" id="mode-channel-btn" class="small secondary">📢 Канал</button>
+        </div>
+
+        <label id="room-name-label">Название группы</label>
         <input type="text" id="group-name-input" placeholder="Например, Дизайн-команда" maxlength="35" />
-        <label>Выбери контакты</label>
-        <div id="group-members-picker" class="group-members-picker"></div>
+
+        <div id="channel-desc-wrap" class="hidden" style="display:flex; flex-direction:column; gap:6px;">
+          <label>Описание канала</label>
+          <input type="text" id="channel-desc-input" placeholder="О чём этот канал..." maxlength="80" />
+        </div>
+
+        <div id="group-members-wrap" style="display:flex; flex-direction:column; gap:6px;">
+          <label>Выбери контакты</label>
+          <div id="group-members-picker" class="group-members-picker"></div>
+        </div>
+
         <button id="create-group-btn" class="full-btn">Создать группу</button>
       </div>
     </div>
@@ -318,6 +344,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
