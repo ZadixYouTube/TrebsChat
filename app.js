@@ -1,9 +1,10 @@
 const SUPABASE_URL = 'https://tbkqkozxghopwsajtbeg.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_azLi6g1BLT7qtHbo00-5NA_h0GxBFjK';
-const APP_VERSION = '0.0.23';
+const APP_VERSION = '0.0.24';
 const CALL_MILE_PER_MINUTE = 0.12;
 const MILE_TO_TREB_RATE = 25;
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const ONLINE_WINDOW_MS = 65 * 1000;
 
 const RANDOM_EMOJIS = ['😎', '🦊', '🚀', '👾', '💎', '🔥', '🐱', '⚡', '🦁', '🐼', '🐸', '🦄'];
 const RANDOM_COLORS = ['#7c3aed', '#16a34a', '#2563eb', '#d97706', '#dc2626', '#db2777', '#0891b2', '#9333ea'];
@@ -16,6 +17,7 @@ const state = {
   profilesById: {},
   rooms: [],
   roomMembersByRoom: {},
+  roomReadByRoom: {},
   contacts: [],
   activeRoom: null,
   activeFilter: 'all',
@@ -29,6 +31,7 @@ const state = {
   pendingAvatarUrl: null,
   selectedBannerColor: '#7c3aed',
   syncTimer: null,
+  presenceTimer: null,
   updateTimer: null,
   pc: null,
   localStream: null,
@@ -57,6 +60,15 @@ const $ = (id) => document.getElementById(id);
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function isUserOnline(profile) {
+  if (!profile?.last_seen) return false;
+  return Date.now() - new Date(profile.last_seen).getTime() < ONLINE_WINDOW_MS;
+}
+
+function getOnlineText(profile) {
+  return isUserOnline(profile) ? 'в сети' : 'не в сети';
 }
 
 function setAuthStatus(msg, type = '') {
@@ -174,6 +186,13 @@ async function checkSiteUpdate() {
   } catch {}
 }
 
+async function pingOnlineStatus() {
+  if (!state.user || document.hidden) return;
+  const nowIso = new Date().toISOString();
+  await sb.from('profiles').update({ last_seen: nowIso }).eq('id', state.user.id);
+  if (state.profile) state.profile.last_seen = nowIso;
+}
+
 async function init() {
   applyTheme();
   bindUI();
@@ -207,6 +226,7 @@ async function enterApp() {
   $('app-shell').classList.remove('hidden');
 
   await ensureProfile();
+  await pingOnlineStatus();
   await loadProfiles();
   await loadContacts();
   await loadRooms();
@@ -224,8 +244,16 @@ async function enterApp() {
 
 function startTimers() {
   if (state.syncTimer) clearInterval(state.syncTimer);
+  if (state.presenceTimer) clearInterval(state.presenceTimer);
   if (state.updateTimer) clearInterval(state.updateTimer);
+
   state.syncTimer = setInterval(syncLatestMessages, 6000);
+  state.presenceTimer = setInterval(async () => {
+    await pingOnlineStatus();
+    await loadProfiles();
+    updateActiveHeaderStatus();
+    renderChatList();
+  }, 20000);
   state.updateTimer = setInterval(checkSiteUpdate, 30000);
 }
 
@@ -251,7 +279,8 @@ async function ensureProfile() {
     avatar_color: pickRandom(RANDOM_COLORS),
     banner_color: '#7c3aed',
     coins: 0,
-    mile_coins: 0
+    mile_coins: 0,
+    last_seen: new Date().toISOString()
   };
   const { data: created } = await sb.from('profiles').insert(newProf).select().single();
   state.profile = created || newProf;
@@ -296,14 +325,22 @@ async function loadRooms() {
   const memberSet = new Set(myRoomIds);
 
   state.roomMembersByRoom = {};
+  state.roomReadByRoom = {};
   if (myRoomIds.length) {
     const { data: allMembers } = await sb
       .from('room_members')
-      .select('room_id, user_id')
+      .select('room_id, user_id, last_read_at')
       .in('room_id', myRoomIds);
     (allMembers || []).forEach((m) => {
       if (!state.roomMembersByRoom[m.room_id]) state.roomMembersByRoom[m.room_id] = [];
       state.roomMembersByRoom[m.room_id].push(m.user_id);
+
+      if (m.user_id !== state.user.id && m.last_read_at) {
+        const prev = state.roomReadByRoom[m.room_id];
+        if (!prev || new Date(m.last_read_at) > new Date(prev)) {
+          state.roomReadByRoom[m.room_id] = m.last_read_at;
+        }
+      }
     });
   }
 
@@ -376,6 +413,18 @@ function getRoomDisplay(room) {
   };
 }
 
+function updateActiveHeaderStatus() {
+  if (!state.activeRoom) return;
+  const info = getRoomDisplay(state.activeRoom);
+  const subEl = $('active-chat-subtitle');
+  if (info.profile) {
+    const online = isUserOnline(info.profile);
+    subEl.innerHTML = `${escapeHtml(info.subtitle)} • <span class="status-dot ${online ? 'online' : 'offline'}"></span>${online ? 'в сети' : 'не в сети'}`;
+  } else {
+    subEl.textContent = info.subtitle;
+  }
+}
+
 function renderChatList() {
   const list = $('chat-list');
   const query = ($('chat-search').value || '').trim().toLowerCase();
@@ -391,6 +440,7 @@ function renderChatList() {
       return;
     }
     filtered.forEach((p) => {
+      const online = isUserOnline(p);
       const item = document.createElement('div');
       item.className = 'chat-item';
       const av = document.createElement('div');
@@ -400,7 +450,7 @@ function renderChatList() {
       item.insertAdjacentHTML('beforeend', `
         <div class="chat-item-meta">
           <div class="chat-item-top"><span class="chat-item-name">${escapeHtml(p.display_name || p.username)}</span></div>
-          <div class="chat-item-preview">@${escapeHtml(p.username)}</div>
+          <div class="chat-item-preview"><span class="status-dot ${online ? 'online' : 'offline'}"></span>@${escapeHtml(p.username)} • ${getOnlineText(p)}</div>
         </div>
       `);
       item.onclick = () => openOrCreateDm(p.id);
@@ -427,13 +477,17 @@ function renderChatList() {
     item.appendChild(av);
 
     const unread = state.unreadCounts[room.id] || 0;
+    const statusHtml = info.profile
+      ? `<span class="status-dot ${isUserOnline(info.profile) ? 'online' : 'offline'}"></span>${escapeHtml(info.subtitle)} • ${getOnlineText(info.profile)}`
+      : escapeHtml(info.subtitle);
+
     item.insertAdjacentHTML('beforeend', `
       <div class="chat-item-meta">
         <div class="chat-item-top">
           <span class="chat-item-name">${escapeHtml(info.title)}</span>
           ${unread ? `<span class="unread-badge">${unread}</span>` : ''}
         </div>
-        <div class="chat-item-preview">${escapeHtml(info.subtitle)}</div>
+        <div class="chat-item-preview">${statusHtml}</div>
       </div>
     `);
     item.onclick = () => selectRoom(room);
@@ -449,7 +503,7 @@ async function selectRoom(room) {
   const info = getRoomDisplay(room);
   renderAvatarEl($('active-chat-avatar'), info.profile, info.emoji, info.color);
   $('active-chat-title').textContent = info.title;
-  $('active-chat-subtitle').textContent = info.subtitle;
+  updateActiveHeaderStatus();
 
   const isReadOnlyChannel = room.is_channel && room.created_by && room.created_by !== state.user.id;
   $('composer-area').classList.toggle('hidden', isReadOnlyChannel);
@@ -463,8 +517,25 @@ async function selectRoom(room) {
   $('delete-chat-btn').classList.toggle('hidden', !canDeleteChat);
 
   renderChatList();
+  await refreshRoomReads(room.id);
   await loadMessages(room.id);
   await markRoomRead(room.id);
+}
+
+async function refreshRoomReads(roomId) {
+  const { data } = await sb
+    .from('room_members')
+    .select('user_id, last_read_at')
+    .eq('room_id', roomId)
+    .neq('user_id', state.user.id);
+
+  let latest = null;
+  (data || []).forEach((m) => {
+    if (m.last_read_at && (!latest || new Date(m.last_read_at) > new Date(latest))) {
+      latest = m.last_read_at;
+    }
+  });
+  state.roomReadByRoom[roomId] = latest;
 }
 
 async function deleteActiveChat() {
@@ -524,8 +595,11 @@ async function loadMessages(roomId) {
 async function syncLatestMessages() {
   if (!state.user) return;
 
-  // 1. Обновляем активный чат
   if (state.activeRoom) {
+    const prevRead = state.roomReadByRoom[state.activeRoom.id];
+    await refreshRoomReads(state.activeRoom.id);
+    const readChanged = prevRead !== state.roomReadByRoom[state.activeRoom.id];
+
     let q = sb
       .from('messages')
       .select('*')
@@ -535,19 +609,21 @@ async function syncLatestMessages() {
     if (state.lastMessageIso) q = q.gt('created_at', state.lastMessageIso);
 
     const { data } = await q;
+    let hasNew = false;
     if (data && data.length) {
       const existingIds = new Set(state.messages.map((m) => m.id));
       const fresh = data.filter((m) => !existingIds.has(m.id));
       if (fresh.length) {
         state.messages.push(...fresh);
         state.lastMessageIso = state.messages[state.messages.length - 1].created_at;
-        renderMessages();
+        hasNew = true;
         await markRoomRead(state.activeRoom.id);
       }
     }
+
+    if (hasNew || readChanged) renderMessages();
   }
 
-  // 2. Проверяем новые сообщения по всем доступным комнатам для всплывающих уведомлений
   const allowedRoomIds = new Set(state.rooms.map((r) => r.id));
   if (!allowedRoomIds.size) return;
 
@@ -614,6 +690,8 @@ function renderMessages() {
 
   let lastDateKey = null;
   const isChannelOwner = state.activeRoom?.is_channel && state.activeRoom?.created_by === state.user.id;
+  const otherReadIso = state.roomReadByRoom[state.activeRoom?.id];
+  const otherReadMs = otherReadIso ? new Date(otherReadIso).getTime() : 0;
 
   state.messages.forEach((msg) => {
     const d = new Date(msg.created_at);
@@ -636,6 +714,7 @@ function renderMessages() {
     const mine = msg.user_id === state.user.id;
     const canDelete = mine || isChannelOwner;
     const senderProf = state.profilesById[msg.user_id];
+    const isRead = mine && otherReadMs > 0 && otherReadMs >= new Date(msg.created_at).getTime();
 
     const row = document.createElement('div');
     row.className = `msg-row ${mine ? 'mine' : ''}`;
@@ -724,7 +803,10 @@ function renderMessages() {
 
     const meta = document.createElement('div');
     meta.className = 'bubble-meta';
-    meta.innerHTML = `<span>${formatTime(msg.created_at)}</span>${mine ? '<span>✓✓</span>' : ''}`;
+    const ticksHtml = mine
+      ? `<span class="read-ticks ${isRead ? 'read' : ''}" title="${isRead ? 'Прочитано' : 'Отправлено'}">${isRead ? '✓✓' : '✓'}</span>`
+      : '';
+    meta.innerHTML = `<span>${formatTime(msg.created_at)}</span>${ticksHtml}`;
     if (canDelete) {
       const delBtn = document.createElement('button');
       delBtn.className = 'msg-delete-btn';
@@ -974,6 +1056,12 @@ function openUserInfoModal(userId) {
   renderAvatarEl($('info-avatar'), p);
   $('info-display-name').textContent = p.display_name || p.username;
   $('info-username').textContent = `@${p.username}`;
+
+  const online = isUserOnline(p);
+  const stEl = $('info-online-status');
+  stEl.className = `status-text ${online ? 'online' : ''}`;
+  stEl.innerHTML = `<span class="status-dot ${online ? 'online' : 'offline'}"></span>${getOnlineText(p)}`;
+
   $('info-bio').textContent = p.bio || 'Нет описания';
 
   const isContact = state.contacts.includes(p.id);
@@ -1213,6 +1301,10 @@ function escapeHtml(str) {
 }
 
 function bindUI() {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.user) pingOnlineStatus();
+  });
+
   $('tab-login').onclick = () => {
     $('tab-login').classList.add('active');
     $('tab-register').classList.remove('active');
@@ -1311,7 +1403,8 @@ function bindUI() {
       avatar_color: pickRandom(RANDOM_COLORS),
       banner_color: '#7c3aed',
       coins: 0,
-      mile_coins: 0
+      mile_coins: 0,
+      last_seen: new Date().toISOString()
     };
     const { error } = await sb.from('profiles').insert(prof);
     if (error) return alert('Ошибка: ' + error.message);

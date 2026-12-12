@@ -159,7 +159,6 @@ input:focus, textarea:focus { border-color: var(--accent); }
   font-size: 13px;
 }
 
-/* Всплывающие уведомления */
 .toast-container {
   position: fixed;
   top: 16px;
@@ -192,6 +191,19 @@ input:focus, textarea:focus { border-color: var(--accent); }
   from { opacity: 0; transform: translateY(-10px) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.status-dot.online { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+.status-dot.offline { background: #6b7280; }
+.status-text { font-size: 12px; color: var(--muted); font-weight: 600; }
+.status-text.online { color: #22c55e; }
 
 .auth-screen {
   height: 100%;
@@ -428,8 +440,10 @@ input:focus, textarea:focus { border-color: var(--accent); }
 .bubble-text { font-size: 14px; line-height: 1.42; white-space: pre-wrap; }
 .bubble-meta {
   display: flex; align-items: center; justify-content: flex-end; gap: 6px;
-  font-size: 10px; opacity: 0.78; margin-top: 4px;
+  font-size: 10px; opacity: 0.85; margin-top: 4px;
 }
+.read-ticks { font-weight: 700; opacity: 0.7; }
+.read-ticks.read { color: #67e8f9; opacity: 1; }
 
 .msg-delete-btn {
   background: transparent;
