@@ -1,13 +1,22 @@
 const SUPABASE_URL = 'https://tbkqkozxghopwsajtbeg.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_azLi6g1BLT7qtHbo00-5NA_h0GxBFjK';
-const APP_VERSION = '0.0.24';
+const APP_VERSION = '0.0.25';
 const CALL_MILE_PER_MINUTE = 0.12;
 const MILE_TO_TREB_RATE = 25;
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
-const ONLINE_WINDOW_MS = 65 * 1000;
+const ONLINE_WINDOW_MS = 65000;
+const OFFICIAL_CHANNEL_NAME = 'Новости Trebs Chat';
+const CHANNEL_REACTIONS = ['👍', '❤️', '🔥', '🎉', '👏'];
 
-const RANDOM_EMOJIS = ['😎', '🦊', '🚀', '👾', '💎', '🔥', '🐱', '⚡', '🦁', '🐼', '🐸', '🦄'];
-const RANDOM_COLORS = ['#7c3aed', '#16a34a', '#2563eb', '#d97706', '#dc2626', '#db2777', '#0891b2', '#9333ea'];
+const RANDOM_EMOJIS = ['🦊', '🐼', '🐯', '🦁', '🐸', '🐙', '🦄', '🐝', '🦉', '🐳', '😎', '🚀', '⚡', '💎'];
+const RANDOM_COLORS = ['#7c3aed', '#2563eb', '#e11d48', '#16a34a', '#d97706', '#0891b2', '#9333ea', '#db2777'];
+const BANNER_COLORS = [
+  'linear-gradient(135deg, #7c3aed, #2563eb)',
+  'linear-gradient(135deg, #e11d48, #f97316)',
+  'linear-gradient(135deg, #16a34a, #0d9488)',
+  'linear-gradient(135deg, #0f172a, #334155)',
+  'linear-gradient(135deg, #db2777, #9333ea)'
+];
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -19,68 +28,112 @@ const state = {
   roomMembersByRoom: {},
   roomReadByRoom: {},
   contacts: [],
-  activeRoom: null,
-  activeFilter: 'all',
-  messages: [],
-  lastMessageIso: null,
-  lastGlobalCheckIso: new Date().toISOString(),
-  notifiedMsgIds: new Set(),
-  unreadCounts: {},
-  notificationsEnabled: localStorage.getItem('trebs_notif') !== '0',
-  pendingBannerUrl: null,
-  pendingAvatarUrl: null,
-  selectedBannerColor: '#7c3aed',
-  syncTimer: null,
-  presenceTimer: null,
-  updateTimer: null,
+  currentRoomId: null,
+  filter: 'all',
+  search: '',
+  messagesByRoom: {},
+  viewsByMessage: {},
+  myViewedMessages: new Set(),
+  reactionsByMessage: {},
+  unreadByRoom: {},
+  mutedChannels: new Set(JSON.parse(localStorage.getItem('trebs_muted_channels') || '[]')),
+  silentPost: false,
+  editingChannelBannerColor: null,
+  editingChannelBannerUrl: null,
+  editingChannelAvatarUrl: null,
   pc: null,
   localStream: null,
-  remoteStream: null,
-  callChannel: null,
+  callRoomId: null,
   callPeerId: null,
-  isCaller: false,
-  inCall: false,
+  callTimer: null,
   callSeconds: 0,
-  callTimerId: null,
-  callMileEarned: 0,
-  nsEnabled: true,
-  micMuted: false,
-  camMuted: false,
-  screenSharing: false,
-  mediaRecorder: null,
-  recordedChunks: [],
-  recStream: null,
-  recTimerId: null,
-  recSeconds: 0,
-  recType: null,
-  recCancelled: false
+  callRewardInterval: null,
+  isMuted: false,
+  isCamOff: false,
+  voiceRecorder: null,
+  voiceChunks: [],
+  voiceTimer: null,
+  voiceSeconds: 0,
+  circleStream: null,
+  circleRecorder: null,
+  circleChunks: [],
+  circleBlob: null,
+  circleTimer: null,
+  circleSeconds: 0,
+  syncTimer: null,
+  presenceTimer: null
 };
 
 const $ = (id) => document.getElementById(id);
 
-function pickRandom(arr) {
-  return arr[Math.floor(Math.random() * arr.length)];
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-function isUserOnline(profile) {
+function isOnline(profile) {
   if (!profile?.last_seen) return false;
   return Date.now() - new Date(profile.last_seen).getTime() < ONLINE_WINDOW_MS;
 }
 
-function getOnlineText(profile) {
-  return isUserOnline(profile) ? 'в сети' : 'не в сети';
+function formatTime(iso) {
+  const d = new Date(iso);
+  return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 
-function setAuthStatus(msg, type = '') {
-  const el = $('auth-status');
-  if (!msg) {
-    el.classList.add('hidden');
-    el.textContent = '';
-    el.className = 'auth-status hidden';
-    return;
+function formatDateLabel(iso) {
+  const d = new Date(iso);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diffDays = Math.round((today - target) / 86400000);
+  if (diffDays === 0) return 'Сегодня';
+  if (diffDays === 1) return 'Вчера';
+  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+}
+
+function playNotifBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 660;
+    gain.gain.value = 0.05;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.12);
+  } catch {}
+}
+
+function showToast(title, body, onClick) {
+  const box = $('toast-container');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = `<div class="toast-title">${escapeHtml(title)}</div><div class="toast-body">${escapeHtml(body)}</div>`;
+  el.onclick = () => {
+    el.remove();
+    if (onClick) onClick();
+  };
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+function renderAvatar(el, { avatar_url, avatar_emoji, avatar_color, fallbackText = '💬' }) {
+  if (!el) return;
+  el.innerHTML = '';
+  el.style.background = avatar_color || 'var(--accent)';
+  if (avatar_url) {
+    const img = document.createElement('img');
+    img.src = avatar_url;
+    el.appendChild(img);
+  } else {
+    el.textContent = avatar_emoji || fallbackText;
   }
-  el.textContent = msg;
-  el.className = `auth-status ${type}`;
 }
 
 function applyTheme(theme) {
@@ -92,214 +145,197 @@ function applyTheme(theme) {
   });
 }
 
-function renderAvatarEl(el, profile, fallbackEmoji = '💬', fallbackColor = '#7c3aed') {
-  if (!el) return;
-  if (profile?.avatar_url) {
-    el.style.backgroundImage = `url("${profile.avatar_url}")`;
-    el.style.backgroundColor = 'transparent';
-    el.textContent = '';
-  } else {
-    el.style.backgroundImage = '';
-    el.style.backgroundColor = profile?.avatar_color || fallbackColor;
-    el.textContent = profile?.avatar_emoji || fallbackEmoji;
-  }
-}
+let authMode = 'login';
+let pendingMfaFactorId = null;
 
-function formatBytes(bytes) {
-  if (!bytes) return '';
-  if (bytes < 1024) return `${bytes} Б`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
-}
-
-function formatTime(iso) {
-  if (!iso) return '';
-  return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-}
-
-function formatDateDivider(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const diffDays = Math.round((today - target) / 86400000);
-
-  if (diffDays === 0) return 'Сегодня';
-  if (diffDays === 1) return 'Вчера';
-  const opts = { day: 'numeric', month: 'long' };
-  if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
-  return d.toLocaleDateString('ru-RU', opts);
-}
-
-function formatDuration(sec) {
-  const m = Math.floor(sec / 60);
-  const s = String(sec % 60).padStart(2, '0');
-  return `${m}:${s}`;
-}
-
-function playBeep(freq = 660) {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = freq;
-    gain.gain.value = 0.05;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.14);
-  } catch {}
-}
-
-function showToast({ title, body, icon = '💬', onClick = null }) {
-  const container = $('toast-container');
-  if (!container) return;
-
-  const toast = document.createElement('div');
-  toast.className = 'toast';
-  toast.innerHTML = `
-    <span class="toast-icon">${icon}</span>
-    <div class="toast-body">
-      <div class="toast-title">${escapeHtml(title)}</div>
-      <div class="toast-text">${escapeHtml(body)}</div>
-    </div>
-  `;
-  toast.onclick = () => {
-    toast.remove();
-    if (onClick) onClick();
+document.querySelectorAll('.auth-tab').forEach((tab) => {
+  tab.onclick = () => {
+    authMode = tab.dataset.tab;
+    document.querySelectorAll('.auth-tab').forEach((t) => t.classList.toggle('active', t === tab));
+    $('auth-submit-btn').textContent = authMode === 'login' ? 'Войти' : 'Создать аккаунт';
   };
-  container.appendChild(toast);
-  setTimeout(() => toast.remove(), 5500);
-}
+});
 
-async function checkSiteUpdate() {
-  if (document.hidden || state.inCall) return;
-  try {
-    const res = await fetch(`index.html?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const html = await res.text();
-    const match = html.match(/name="app-version"\s+content="([^"]+)"/);
-    if (match && match[1] !== APP_VERSION) {
-      location.reload();
+$('auth-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const email = $('auth-email').value.trim();
+  const password = $('auth-password').value;
+  $('auth-status').textContent = 'Проверка...';
+
+  if (authMode === 'login') {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) {
+      $('auth-status').textContent = error.message;
+      return;
     }
-  } catch {}
-}
-
-async function pingOnlineStatus() {
-  if (!state.user || document.hidden) return;
-  const nowIso = new Date().toISOString();
-  await sb.from('profiles').update({ last_seen: nowIso }).eq('id', state.user.id);
-  if (state.profile) state.profile.last_seen = nowIso;
-}
-
-async function init() {
-  applyTheme();
-  bindUI();
-  updateNotifButtonUI();
-
-  const { data: { session } } = await sb.auth.getSession();
-  if (session?.user) {
-    state.user = session.user;
-    enterApp();
-    sb.auth.getUser().then(({ error }) => {
-      if (error && (error.status === 401 || error.status === 403)) {
-        sb.auth.signOut();
-        location.reload();
+    const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+      const { data: factors } = await sb.auth.mfa.listFactors();
+      const totp = factors?.totp?.[0];
+      if (totp) {
+        pendingMfaFactorId = totp.id;
+        $('auth-form').classList.add('hidden');
+        $('auth-tabs').classList.add('hidden');
+        $('auth-mfa-box').classList.remove('hidden');
+        $('auth-status').textContent = 'Требуется код 2FA';
+        return;
       }
-    }).catch(() => {});
+    }
+    await onSignedIn(data.user);
   } else {
-    $('auth-screen').classList.remove('hidden');
-    $('app-shell').classList.add('hidden');
+    const { data, error } = await sb.auth.signUp({ email, password });
+    if (error) {
+      $('auth-status').textContent = error.message;
+      return;
+    }
+    if (!data.session) {
+      $('auth-status').textContent = 'Проверьте почту для подтверждения аккаунта!';
+      return;
+    }
+    await onSignedIn(data.user);
   }
+};
+
+$('auth-mfa-submit').onclick = async () => {
+  const code = $('auth-mfa-code').value.trim();
+  const { data: chal, error: cErr } = await sb.auth.mfa.challenge({ factorId: pendingMfaFactorId });
+  if (cErr) {
+    $('auth-status').textContent = cErr.message;
+    return;
+  }
+  const { error: vErr } = await sb.auth.mfa.verify({ factorId: pendingMfaFactorId, challengeId: chal.id, code });
+  if (vErr) {
+    $('auth-status').textContent = 'Неверный код 2FA';
+    return;
+  }
+  const { data: { user } } = await sb.auth.getUser();
+  await onSignedIn(user);
+};
+
+async function onSignedIn(user) {
+  state.user = user;
+  const { data: prof } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  if (!prof || !prof.username) {
+    $('auth-form').classList.add('hidden');
+    $('auth-tabs').classList.add('hidden');
+    $('auth-mfa-box').classList.add('hidden');
+    $('auth-username-box').classList.remove('hidden');
+    $('auth-status').textContent = '';
+    return;
+  }
+  state.profile = prof;
+  await startApp();
 }
 
-function updateNotifButtonUI() {
-  const btn = $('notif-toggle-btn');
-  if (!btn) return;
-  btn.textContent = state.notificationsEnabled ? '🔔' : '🔕';
-  btn.style.opacity = state.notificationsEnabled ? '1' : '0.6';
-}
+$('save-username-btn').onclick = async () => {
+  let username = $('setup-username').value.trim().replace(/^@+/, '');
+  const displayName = $('setup-display-name').value.trim() || username;
+  if (!username) return ($('auth-status').textContent = 'Введите @username');
 
-async function enterApp() {
+  const emoji = RANDOM_EMOJIS[Math.floor(Math.random() * RANDOM_EMOJIS.length)];
+  const color = RANDOM_COLORS[Math.floor(Math.random() * RANDOM_COLORS.length)];
+
+  const { data, error } = await sb.from('profiles').upsert({
+    id: state.user.id,
+    username,
+    display_name: displayName,
+    avatar_emoji: emoji,
+    avatar_color: color,
+    banner_color: BANNER_COLORS[0],
+    last_seen: new Date().toISOString()
+  }).select().single();
+
+  if (error) {
+    $('auth-status').textContent = error.message;
+    return;
+  }
+  state.profile = data;
+  await startApp();
+};
+
+async function startApp() {
   $('auth-screen').classList.add('hidden');
   $('app-shell').classList.remove('hidden');
+  $('app-ver-badge').textContent = APP_VERSION;
 
-  await ensureProfile();
-  await pingOnlineStatus();
-  await loadProfiles();
+  updateMyProfileUI();
+  await ensureOfficialChannel();
+  await loadAllProfiles();
   await loadContacts();
   await loadRooms();
 
-  state.lastGlobalCheckIso = new Date().toISOString();
+  const defaultRoom = state.rooms.find((r) => r.name === OFFICIAL_CHANNEL_NAME) || state.rooms[0];
+  if (defaultRoom) await selectRoom(defaultRoom.id);
 
-  if (state.rooms.length && !state.activeRoom) {
-    const newsRoom = state.rooms.find((r) => r.name === 'Новости Trebs Chat') || state.rooms[0];
-    await selectRoom(newsRoom);
-  }
-
-  subscribeCallSignaling();
-  startTimers();
-}
-
-function startTimers() {
-  if (state.syncTimer) clearInterval(state.syncTimer);
+  await updatePresence();
   if (state.presenceTimer) clearInterval(state.presenceTimer);
-  if (state.updateTimer) clearInterval(state.updateTimer);
+  state.presenceTimer = setInterval(updatePresence, 20000);
 
-  state.syncTimer = setInterval(syncLatestMessages, 6000);
-  state.presenceTimer = setInterval(async () => {
-    await pingOnlineStatus();
-    await loadProfiles();
-    updateActiveHeaderStatus();
-    renderChatList();
-  }, 20000);
-  state.updateTimer = setInterval(checkSiteUpdate, 30000);
+  if (state.syncTimer) clearInterval(state.syncTimer);
+  state.syncTimer = setInterval(syncAll, 3000);
+
+  setupRealtime();
 }
 
-async function ensureProfile() {
-  const { data } = await sb.from('profiles').select('*').eq('id', state.user.id).maybeSingle();
-  if (data) {
-    state.profile = data;
-    updateMyProfileUI();
-    return;
-  }
-
-  const metaName = state.user.user_metadata?.username;
-  if (!metaName) {
-    $('username-modal').classList.remove('hidden');
-    return;
-  }
-
-  const newProf = {
-    id: state.user.id,
-    username: metaName,
-    display_name: metaName,
-    avatar_emoji: pickRandom(RANDOM_EMOJIS),
-    avatar_color: pickRandom(RANDOM_COLORS),
-    banner_color: '#7c3aed',
-    coins: 0,
-    mile_coins: 0,
-    last_seen: new Date().toISOString()
-  };
-  const { data: created } = await sb.from('profiles').insert(newProf).select().single();
-  state.profile = created || newProf;
-  updateMyProfileUI();
+async function updatePresence() {
+  if (!state.user) return;
+  const now = new Date().toISOString();
+  await sb.from('profiles').update({ last_seen: now }).eq('id', state.user.id);
+  if (state.profile) state.profile.last_seen = now;
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.user) {
+    updatePresence();
+    syncAll();
+  }
+});
 
 function updateMyProfileUI() {
   if (!state.profile) return;
-  renderAvatarEl($('my-avatar'), state.profile);
   $('my-display-name').textContent = state.profile.display_name || state.profile.username;
-  $('my-username').textContent = `@${state.profile.username}`;
+  $('my-username').textContent = '@' + state.profile.username;
   $('treb-balance').textContent = Number(state.profile.coins || 0).toFixed(2);
   $('mile-balance').textContent = Number(state.profile.mile_coins || 0).toFixed(2);
-  if (state.profile.wallet_address) {
-    $('wallet-connect-btn').title = state.profile.wallet_address;
+  renderAvatar($('my-avatar'), state.profile);
+}
+
+async function ensureOfficialChannel() {
+  const { data: existing } = await sb
+    .from('rooms')
+    .select('*')
+    .eq('name', OFFICIAL_CHANNEL_NAME)
+    .eq('is_channel', true)
+    .maybeSingle();
+
+  if (!existing) {
+    const { data: created } = await sb
+      .from('rooms')
+      .insert({
+        name: OFFICIAL_CHANNEL_NAME,
+        is_channel: true,
+        is_group: false,
+        is_public: true,
+        show_views: true,
+        sign_messages: false,
+        description: 'Официальный канал новостей Trebs Chat',
+        channel_username: 'trebs_news',
+        created_by: state.user.id
+      })
+      .select()
+      .single();
+    if (created) {
+      await sb.from('room_members').upsert({ room_id: created.id, user_id: state.user.id, role: 'owner' });
+    }
+  } else {
+    await sb.from('room_members').upsert(
+      { room_id: existing.id, user_id: state.user.id, role: existing.created_by === state.user.id ? 'owner' : 'member' },
+      { onConflict: 'room_id,user_id', ignoreDuplicates: true }
+    );
   }
 }
 
-async function loadProfiles() {
+async function loadAllProfiles() {
   const { data } = await sb.from('profiles').select('*');
   state.profilesById = {};
   (data || []).forEach((p) => {
@@ -315,26 +351,28 @@ async function loadContacts() {
 }
 
 async function loadRooms() {
-  const { data: allRooms } = await sb.from('rooms').select('*').order('created_at', { ascending: true });
-  const { data: myMemberships } = await sb
-    .from('room_members')
-    .select('room_id, user_id, last_read_at')
-    .eq('user_id', state.user.id);
+  const { data: myMem } = await sb.from('room_members').select('room_id').eq('user_id', state.user.id);
+  const myRoomIds = (myMem || []).map((m) => m.room_id);
 
-  const myRoomIds = (myMemberships || []).map((m) => m.room_id);
-  const memberSet = new Set(myRoomIds);
-
-  state.roomMembersByRoom = {};
-  state.roomReadByRoom = {};
+  const { data: publicChannels } = await sb.from('rooms').select('*').eq('is_channel', true).eq('is_public', true);
+  let myRooms = [];
   if (myRoomIds.length) {
-    const { data: allMembers } = await sb
-      .from('room_members')
-      .select('room_id, user_id, last_read_at')
-      .in('room_id', myRoomIds);
+    const { data } = await sb.from('rooms').select('*').in('id', myRoomIds);
+    myRooms = data || [];
+  }
+
+  const map = {};
+  [...myRooms, ...(publicChannels || [])].forEach((r) => (map[r.id] = r));
+  state.rooms = Object.values(map);
+
+  const allIds = state.rooms.map((r) => r.id);
+  if (allIds.length) {
+    const { data: allMembers } = await sb.from('room_members').select('*').in('room_id', allIds);
+    state.roomMembersByRoom = {};
+    state.roomReadByRoom = {};
     (allMembers || []).forEach((m) => {
       if (!state.roomMembersByRoom[m.room_id]) state.roomMembersByRoom[m.room_id] = [];
-      state.roomMembersByRoom[m.room_id].push(m.user_id);
-
+      state.roomMembersByRoom[m.room_id].push(m);
       if (m.user_id !== state.user.id && m.last_read_at) {
         const prev = state.roomReadByRoom[m.room_id];
         if (!prev || new Date(m.last_read_at) > new Date(prev)) {
@@ -344,239 +382,218 @@ async function loadRooms() {
     });
   }
 
-  state.rooms = (allRooms || []).filter((r) => {
-    if (r.is_channel || r.is_group) return true;
-    return memberSet.has(r.id);
-  });
-
-  state.rooms.sort((a, b) => {
-    if (a.name === 'Новости Trebs Chat') return -1;
-    if (b.name === 'Новости Trebs Chat') return 1;
-    return 0;
-  });
-
   renderChatList();
 }
 
 function getDmPartner(room) {
   if (!room || room.is_group || room.is_channel) return null;
-
-  const members = state.roomMembersByRoom?.[room.id] || [];
-  const otherMemberId = members.find((id) => id !== state.user.id);
-  if (otherMemberId && state.profilesById[otherMemberId]) {
-    return state.profilesById[otherMemberId];
-  }
-
-  const uuids = (room.name || '').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) || [];
-  const otherUuid = uuids.find((id) => id.toLowerCase() !== state.user.id.toLowerCase());
-  if (otherUuid && state.profilesById[otherUuid]) {
-    return state.profilesById[otherUuid];
-  }
-
+  const members = state.roomMembersByRoom[room.id] || [];
+  const other = members.find((m) => m.user_id !== state.user.id);
+  if (other && state.profilesById[other.user_id]) return state.profilesById[other.user_id];
   if (room.created_by && room.created_by !== state.user.id && state.profilesById[room.created_by]) {
     return state.profilesById[room.created_by];
   }
-
-  const cleanName = (room.name || '').replace(/^dm[:_]/i, '');
-  const tokens = cleanName.split(/[:_,\s]+/).filter(Boolean);
-  for (const tok of tokens) {
-    const byName = Object.values(state.profilesById).find(
-      (p) => p.id !== state.user.id && p.username?.toLowerCase() === tok.toLowerCase()
-    );
-    if (byName) return byName;
-  }
-
   return null;
 }
 
-function getRoomDisplay(room) {
-  if (room.is_channel) {
-    const isOfficial = room.name === 'Новости Trebs Chat';
-    return {
-      title: room.name,
-      subtitle: isOfficial ? 'Официальный канал новостей' : 'Канал',
-      emoji: isOfficial ? '📢' : '📣',
-      color: '#7c3aed',
-      profile: null
-    };
-  }
-  if (room.is_group) {
-    return { title: room.name, subtitle: 'Группа', emoji: '👥', color: '#2563eb', profile: null };
-  }
-  const partner = getDmPartner(room);
-  return {
-    title: partner?.display_name || partner?.username || 'Личный чат',
-    subtitle: partner ? `@${partner.username}` : 'Личный чат',
-    emoji: partner?.avatar_emoji || '💬',
-    color: partner?.avatar_color || '#7c3aed',
-    profile: partner
-  };
+function getMyRoleInRoom(room) {
+  if (!room) return 'member';
+  if (room.created_by === state.user.id) return 'owner';
+  const mem = (state.roomMembersByRoom[room.id] || []).find((m) => m.user_id === state.user.id);
+  return mem?.role || 'member';
 }
 
-function updateActiveHeaderStatus() {
-  if (!state.activeRoom) return;
-  const info = getRoomDisplay(state.activeRoom);
-  const subEl = $('active-chat-subtitle');
-  if (info.profile) {
-    const online = isUserOnline(info.profile);
-    subEl.innerHTML = `${escapeHtml(info.subtitle)} • <span class="status-dot ${online ? 'online' : 'offline'}"></span>${online ? 'в сети' : 'не в сети'}`;
-  } else {
-    subEl.textContent = info.subtitle;
-  }
+function isChannelAdmin(room) {
+  if (!room?.is_channel) return false;
+  const role = getMyRoleInRoom(room);
+  return role === 'owner' || role === 'admin';
 }
+
+function isRoomSubscribed(roomId) {
+  return (state.roomMembersByRoom[roomId] || []).some((m) => m.user_id === state.user.id);
+}
+
+document.querySelectorAll('.pill').forEach((p) => {
+  p.onclick = () => {
+    state.filter = p.dataset.filter;
+    document.querySelectorAll('.pill').forEach((x) => x.classList.toggle('active', x === p));
+    renderChatList();
+  };
+});
+
+$('search-input').oninput = (e) => {
+  state.search = e.target.value.trim().toLowerCase();
+  renderChatList();
+};
 
 function renderChatList() {
-  const list = $('chat-list');
-  const query = ($('chat-search').value || '').trim().toLowerCase();
-  list.innerHTML = '';
+  const box = $('chat-list');
+  box.innerHTML = '';
 
-  if (state.activeFilter === 'contacts') {
-    const contactProfiles = state.contacts.map((id) => state.profilesById[id]).filter(Boolean);
-    const filtered = contactProfiles.filter((p) =>
-      `${p.display_name || ''} ${p.username}`.toLowerCase().includes(query)
-    );
-    if (!filtered.length) {
-      list.innerHTML = '<p class="muted" style="padding:12px;">Контактов пока нет. Нажмите ✏️ чтобы добавить по @User.</p>';
-      return;
-    }
-    filtered.forEach((p) => {
-      const online = isUserOnline(p);
+  if (state.filter === 'contacts') {
+    const list = Object.values(state.profilesById).filter((p) => {
+      if (p.id === state.user.id) return false;
+      if (state.contacts.length && !state.contacts.includes(p.id) && !state.search) return false;
+      if (!state.search) return true;
+      return (p.display_name || '').toLowerCase().includes(state.search) || (p.username || '').toLowerCase().includes(state.search);
+    });
+    list.forEach((p) => {
       const item = document.createElement('div');
       item.className = 'chat-item';
       const av = document.createElement('div');
-      av.className = 'avatar';
-      renderAvatarEl(av, p);
-      item.appendChild(av);
-      item.insertAdjacentHTML('beforeend', `
-        <div class="chat-item-meta">
-          <div class="chat-item-top"><span class="chat-item-name">${escapeHtml(p.display_name || p.username)}</span></div>
-          <div class="chat-item-preview"><span class="status-dot ${online ? 'online' : 'offline'}"></span>@${escapeHtml(p.username)} • ${getOnlineText(p)}</div>
+      av.className = 'avatar-md';
+      renderAvatar(av, p);
+      const online = isOnline(p);
+      item.innerHTML = `
+        <div class="chat-item-body">
+          <div class="chat-item-top">
+            <span class="chat-item-name">${escapeHtml(p.display_name || p.username)}</span>
+          </div>
+          <div class="chat-item-sub">
+            <span class="status-dot ${online ? 'online' : 'offline'}"></span>
+            <span>@${escapeHtml(p.username)} • ${online ? 'в сети' : 'не в сети'}</span>
+          </div>
         </div>
-      `);
+      `;
+      item.prepend(av);
       item.onclick = () => openOrCreateDm(p.id);
-      list.appendChild(item);
+      box.appendChild(item);
     });
     return;
   }
 
-  const filteredRooms = state.rooms.filter((r) => {
-    if (state.activeFilter === 'dm' && (r.is_group || r.is_channel)) return false;
-    if (state.activeFilter === 'group' && !r.is_group) return false;
-    if (state.activeFilter === 'channel' && !r.is_channel) return false;
-    const info = getRoomDisplay(r);
-    return `${info.title} ${info.subtitle}`.toLowerCase().includes(query);
+  const filtered = state.rooms.filter((r) => {
+    if (state.filter === 'dm' && (r.is_group || r.is_channel)) return false;
+    if (state.filter === 'group' && !r.is_group) return false;
+    if (state.filter === 'channel' && !r.is_channel) return false;
+    const partner = getDmPartner(r);
+    const title = partner ? (partner.display_name || partner.username) : r.name;
+    if (state.search && !title.toLowerCase().includes(state.search)) return false;
+    return true;
   });
 
-  filteredRooms.forEach((room) => {
-    const info = getRoomDisplay(room);
+  filtered.sort((a, b) => {
+    if (a.name === OFFICIAL_CHANNEL_NAME) return -1;
+    if (b.name === OFFICIAL_CHANNEL_NAME) return 1;
+    return 0;
+  });
+
+  filtered.forEach((r) => {
+    const partner = getDmPartner(r);
+    const title = partner ? (partner.display_name || partner.username) : r.name;
     const item = document.createElement('div');
-    item.className = `chat-item ${state.activeRoom?.id === room.id ? 'active' : ''}`;
+    item.className = 'chat-item' + (r.id === state.currentRoomId ? ' active' : '');
+
     const av = document.createElement('div');
-    av.className = 'avatar';
-    renderAvatarEl(av, info.profile, info.emoji, info.color);
-    item.appendChild(av);
+    av.className = 'avatar-md';
+    if (partner) {
+      renderAvatar(av, partner);
+    } else if (r.is_channel) {
+      renderAvatar(av, { avatar_url: r.avatar_url, avatar_emoji: '📢', avatar_color: '#7c3aed' });
+    } else {
+      renderAvatar(av, { avatar_emoji: '👥', avatar_color: '#2563eb' });
+    }
 
-    const unread = state.unreadCounts[room.id] || 0;
-    const statusHtml = info.profile
-      ? `<span class="status-dot ${isUserOnline(info.profile) ? 'online' : 'offline'}"></span>${escapeHtml(info.subtitle)} • ${getOnlineText(info.profile)}`
-      : escapeHtml(info.subtitle);
+    let subHtml = '';
+    if (partner) {
+      const online = isOnline(partner);
+      subHtml = `<span class="status-dot ${online ? 'online' : 'offline'}"></span><span>@${escapeHtml(partner.username)} • ${online ? 'в сети' : 'не в сети'}</span>`;
+    } else if (r.is_channel) {
+      const subs = (state.roomMembersByRoom[r.id] || []).length;
+      subHtml = `<span>${escapeHtml(r.description || 'Канал')} • ${subs} подп.</span>`;
+    } else {
+      subHtml = '<span>Группа</span>';
+    }
 
-    item.insertAdjacentHTML('beforeend', `
-      <div class="chat-item-meta">
+    const unread = state.unreadByRoom[r.id] || 0;
+    item.innerHTML = `
+      <div class="chat-item-body">
         <div class="chat-item-top">
-          <span class="chat-item-name">${escapeHtml(info.title)}</span>
+          <span class="chat-item-name">${escapeHtml(title)}</span>
           ${unread ? `<span class="unread-badge">${unread}</span>` : ''}
         </div>
-        <div class="chat-item-preview">${statusHtml}</div>
+        <div class="chat-item-sub">${subHtml}</div>
       </div>
-    `);
-    item.onclick = () => selectRoom(room);
-    list.appendChild(item);
+    `;
+    item.prepend(av);
+    item.onclick = () => selectRoom(r.id);
+    box.appendChild(item);
   });
 }
 
-async function selectRoom(room) {
-  state.activeRoom = room;
-  state.unreadCounts[room.id] = 0;
-  updateTabTitle();
+async function selectRoom(roomId) {
+  state.currentRoomId = roomId;
+  state.unreadByRoom[roomId] = 0;
+  $('sidebar').classList.add('mobile-hidden');
 
-  const info = getRoomDisplay(room);
-  renderAvatarEl($('active-chat-avatar'), info.profile, info.emoji, info.color);
-  $('active-chat-title').textContent = info.title;
-  updateActiveHeaderStatus();
+  const room = state.rooms.find((r) => r.id === roomId);
+  if (!room) return;
 
-  const isReadOnlyChannel = room.is_channel && room.created_by && room.created_by !== state.user.id;
-  $('composer-area').classList.toggle('hidden', isReadOnlyChannel);
-  $('composer-readonly').classList.toggle('hidden', !isReadOnlyChannel);
-
-  const isDm = !room.is_group && !room.is_channel;
-  $('audio-call-btn').classList.toggle('hidden', !isDm);
-  $('video-call-btn').classList.toggle('hidden', !isDm);
-
-  const canDeleteChat = room.name !== 'Новости Trebs Chat' && (isDm || room.created_by === state.user.id);
-  $('delete-chat-btn').classList.toggle('hidden', !canDeleteChat);
-
+  updateChatHeader(room);
+  updateComposerVisibility(room);
   renderChatList();
-  await refreshRoomReads(room.id);
-  await loadMessages(room.id);
-  await markRoomRead(room.id);
+
+  await loadMessages(roomId);
+  await markRoomRead(roomId);
+  await updatePinnedBar(room);
 }
 
-async function refreshRoomReads(roomId) {
-  const { data } = await sb
-    .from('room_members')
-    .select('user_id, last_read_at')
-    .eq('room_id', roomId)
-    .neq('user_id', state.user.id);
+function updateChatHeader(room) {
+  const partner = getDmPartner(room);
+  const titleEl = $('chat-header-title');
+  const subEl = $('chat-header-sub');
+  const avEl = $('chat-header-avatar');
 
-  let latest = null;
-  (data || []).forEach((m) => {
-    if (m.last_read_at && (!latest || new Date(m.last_read_at) > new Date(latest))) {
-      latest = m.last_read_at;
-    }
-  });
-  state.roomReadByRoom[roomId] = latest;
-}
-
-async function deleteActiveChat() {
-  const room = state.activeRoom;
-  if (!room || room.name === 'Новости Trebs Chat') return;
-  if (!confirm('Удалить этот чат?')) return;
-
-  const isDm = !room.is_group && !room.is_channel;
-  if (isDm) {
-    await sb.from('room_members').delete().eq('room_id', room.id).eq('user_id', state.user.id);
-    if (room.created_by === state.user.id) {
-      await sb.from('rooms').delete().eq('id', room.id).eq('created_by', state.user.id);
-    }
-  } else if (room.created_by === state.user.id) {
-    await sb.from('messages').delete().eq('room_id', room.id);
-    await sb.from('room_members').delete().eq('room_id', room.id);
-    await sb.from('rooms').delete().eq('id', room.id);
-  }
-
-  state.activeRoom = null;
-  state.messages = [];
-  await loadRooms();
-  if (state.rooms.length) {
-    const fallback = state.rooms.find((r) => r.name === 'Новости Trebs Chat') || state.rooms[0];
-    await selectRoom(fallback);
+  if (partner) {
+    titleEl.textContent = partner.display_name || partner.username;
+    const online = isOnline(partner);
+    subEl.innerHTML = `<span class="status-dot ${online ? 'online' : 'offline'}"></span><span>@${escapeHtml(partner.username)} • ${online ? 'в сети' : 'не в сети'}</span>`;
+    renderAvatar(avEl, partner);
+    $('call-audio-btn').classList.remove('hidden');
+    $('call-video-btn').classList.remove('hidden');
+    $('channel-settings-header-btn').classList.add('hidden');
+    $('delete-chat-btn').classList.remove('hidden');
+  } else if (room.is_channel) {
+    titleEl.textContent = room.name;
+    const subs = (state.roomMembersByRoom[room.id] || []).length;
+    subEl.textContent = `${room.is_public === false ? 'Приватный канал' : 'Публичный канал'} • ${subs} подп.`;
+    renderAvatar(avEl, { avatar_url: room.avatar_url, avatar_emoji: '📢', avatar_color: '#7c3aed' });
+    $('call-audio-btn').classList.add('hidden');
+    $('call-video-btn').classList.add('hidden');
+    $('channel-settings-header-btn').classList.toggle('hidden', !isChannelAdmin(room));
+    $('delete-chat-btn').classList.toggle('hidden', room.name === OFFICIAL_CHANNEL_NAME || getMyRoleInRoom(room) !== 'owner');
+  } else {
+    titleEl.textContent = room.name;
+    subEl.textContent = `Группа • ${(state.roomMembersByRoom[room.id] || []).length} участн.`;
+    renderAvatar(avEl, { avatar_emoji: '👥', avatar_color: '#2563eb' });
+    $('call-audio-btn').classList.add('hidden');
+    $('call-video-btn').classList.add('hidden');
+    $('channel-settings-header-btn').classList.add('hidden');
+    $('delete-chat-btn').classList.remove('hidden');
   }
 }
 
-async function deleteMessage(msgId) {
-  if (!confirm('Удалить это сообщение?')) return;
-  const { error } = await sb.from('messages').delete().eq('id', msgId);
-  if (error) return alert('Не удалось удалить сообщение: ' + error.message);
-  state.messages = state.messages.filter((m) => m.id !== msgId);
-  renderMessages();
+function updateComposerVisibility(room) {
+  if (room.is_channel && !isChannelAdmin(room)) {
+    $('input-area').classList.add('hidden');
+    $('channel-readonly-bar').classList.remove('hidden');
+    const subbed = isRoomSubscribed(room.id);
+    $('channel-sub-toggle-btn').textContent = subbed ? 'Отписаться' : 'Подписаться';
+    $('channel-mute-toggle-btn').textContent = state.mutedChannels.has(room.id) ? '🔕' : '🔔';
+  } else {
+    $('input-area').classList.remove('hidden');
+    $('channel-readonly-bar').classList.add('hidden');
+    $('silent-post-btn').classList.toggle('hidden', !room.is_channel);
+    $('silent-post-btn').textContent = state.silentPost ? '🔕' : '🔔';
+    $('silent-post-btn').classList.toggle('active-toggle', state.silentPost);
+  }
 }
 
 async function markRoomRead(roomId) {
-  await sb.from('room_members').upsert(
-    { room_id: roomId, user_id: state.user.id, last_read_at: new Date().toISOString() },
-    { onConflict: 'room_id,user_id' }
-  );
+  const room = state.rooms.find((r) => r.id === roomId);
+  if (!room || !isRoomSubscribed(roomId)) return;
+  const now = new Date().toISOString();
+  await sb.from('room_members').update({ last_read_at: now }).eq('room_id', roomId).eq('user_id', state.user.id);
 }
 
 async function loadMessages(roomId) {
@@ -585,1108 +602,1131 @@ async function loadMessages(roomId) {
     .select('*')
     .eq('room_id', roomId)
     .order('created_at', { ascending: true })
-    .limit(120);
+    .limit(200);
 
-  state.messages = data || [];
-  state.lastMessageIso = state.messages.length ? state.messages[state.messages.length - 1].created_at : null;
-  renderMessages();
-}
+  const msgs = data || [];
+  state.messagesByRoom[roomId] = msgs;
 
-async function syncLatestMessages() {
-  if (!state.user) return;
-
-  if (state.activeRoom) {
-    const prevRead = state.roomReadByRoom[state.activeRoom.id];
-    await refreshRoomReads(state.activeRoom.id);
-    const readChanged = prevRead !== state.roomReadByRoom[state.activeRoom.id];
-
-    let q = sb
-      .from('messages')
-      .select('*')
-      .eq('room_id', state.activeRoom.id)
-      .order('created_at', { ascending: true });
-
-    if (state.lastMessageIso) q = q.gt('created_at', state.lastMessageIso);
-
-    const { data } = await q;
-    let hasNew = false;
-    if (data && data.length) {
-      const existingIds = new Set(state.messages.map((m) => m.id));
-      const fresh = data.filter((m) => !existingIds.has(m.id));
-      if (fresh.length) {
-        state.messages.push(...fresh);
-        state.lastMessageIso = state.messages[state.messages.length - 1].created_at;
-        hasNew = true;
-        await markRoomRead(state.activeRoom.id);
-      }
-    }
-
-    if (hasNew || readChanged) renderMessages();
+  const room = state.rooms.find((r) => r.id === roomId);
+  if (room?.is_channel && msgs.length) {
+    const ids = msgs.map((m) => m.id);
+    await recordChannelViews(ids);
+    await loadChannelMeta(ids);
   }
 
-  const allowedRoomIds = new Set(state.rooms.map((r) => r.id));
-  if (!allowedRoomIds.size) return;
-
-  const { data: globalFresh } = await sb
-    .from('messages')
-    .select('*')
-    .gt('created_at', state.lastGlobalCheckIso)
-    .order('created_at', { ascending: true })
-    .limit(30);
-
-  if (globalFresh && globalFresh.length) {
-    state.lastGlobalCheckIso = globalFresh[globalFresh.length - 1].created_at;
-    let updatedUnread = false;
-
-    globalFresh.forEach((m) => {
-      if (m.user_id === state.user.id || state.notifiedMsgIds.has(m.id)) return;
-      if (!allowedRoomIds.has(m.room_id)) return;
-      state.notifiedMsgIds.add(m.id);
-
-      if (m.room_id !== state.activeRoom?.id) {
-        state.unreadCounts[m.room_id] = (state.unreadCounts[m.room_id] || 0) + 1;
-        updatedUnread = true;
-      }
-      notifyNewMessage(m);
-    });
-
-    if (updatedUnread) renderChatList();
-  }
+  renderMessages(roomId);
 }
 
-function notifyNewMessage(msg) {
-  const room = state.rooms.find((r) => r.id === msg.room_id);
-  const sender = state.profilesById[msg.user_id];
-  const senderTitle = sender?.display_name || `@${msg.username || 'User'}`;
-  const preview = msg.msg_type === 'video_note'
-    ? '⭕ Видеокружочек'
-    : msg.msg_type === 'voice'
-      ? '🎤 Голосовое сообщение'
-      : msg.content || `📎 ${msg.file_name || 'Медиафайл'}`;
+async function recordChannelViews(msgIds) {
+  const toInsert = msgIds.filter((id) => !state.myViewedMessages.has(id));
+  if (!toInsert.length) return;
+  const rows = toInsert.map((id) => ({ message_id: id, user_id: state.user.id }));
+  await sb.from('message_views').upsert(rows, { onConflict: 'message_id,user_id', ignoreDuplicates: true });
+  toInsert.forEach((id) => state.myViewedMessages.add(id));
+}
 
-  playBeep(660);
-  updateTabTitle();
+async function loadChannelMeta(msgIds) {
+  if (!msgIds.length) return;
+  const [{ data: views }, { data: reacts }] = await Promise.all([
+    sb.from('message_views').select('message_id, user_id').in('message_id', msgIds),
+    sb.from('message_reactions').select('message_id, user_id, emoji').in('message_id', msgIds)
+  ]);
 
-  showToast({
-    title: room?.is_channel || room?.is_group ? `${room.name} • ${senderTitle}` : senderTitle,
-    body: preview,
-    icon: '💬',
-    onClick: () => { if (room) selectRoom(room); }
+  msgIds.forEach((id) => {
+    state.viewsByMessage[id] = new Set();
+    state.reactionsByMessage[id] = {};
   });
 
-  if (state.notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
-    new Notification(`Trebs Chat • ${senderTitle}`, { body: preview });
-  }
+  (views || []).forEach((v) => {
+    if (!state.viewsByMessage[v.message_id]) state.viewsByMessage[v.message_id] = new Set();
+    state.viewsByMessage[v.message_id].add(v.user_id);
+  });
+
+  (reacts || []).forEach((r) => {
+    if (!state.reactionsByMessage[r.message_id]) state.reactionsByMessage[r.message_id] = {};
+    if (!state.reactionsByMessage[r.message_id][r.emoji]) state.reactionsByMessage[r.message_id][r.emoji] = new Set();
+    state.reactionsByMessage[r.message_id][r.emoji].add(r.user_id);
+  });
 }
 
-function updateTabTitle() {
-  const total = Object.values(state.unreadCounts).reduce((a, b) => a + b, 0);
-  document.title = total > 0 ? `(${total}) Trebs Chat` : 'Trebs Chat';
-}
+function renderMessages(roomId) {
+  const area = $('messages-area');
+  const room = state.rooms.find((r) => r.id === roomId);
+  const msgs = state.messagesByRoom[roomId] || [];
+  const isChan = !!room?.is_channel;
+  const admin = isChannelAdmin(room);
+  const otherReadAt = state.roomReadByRoom[roomId] ? new Date(state.roomReadByRoom[roomId]).getTime() : 0;
 
-function renderMessages() {
-  const box = $('messages-container');
-  box.innerHTML = '';
+  area.innerHTML = '';
+  let lastDate = '';
 
-  let lastDateKey = null;
-  const isChannelOwner = state.activeRoom?.is_channel && state.activeRoom?.created_by === state.user.id;
-  const otherReadIso = state.roomReadByRoom[state.activeRoom?.id];
-  const otherReadMs = otherReadIso ? new Date(otherReadIso).getTime() : 0;
-
-  state.messages.forEach((msg) => {
-    const d = new Date(msg.created_at);
-    const dateKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-    if (dateKey !== lastDateKey) {
-      lastDateKey = dateKey;
-      const divider = document.createElement('div');
-      divider.className = 'date-divider';
-      divider.innerHTML = `<span>${escapeHtml(formatDateDivider(msg.created_at))}</span>`;
-      box.appendChild(divider);
+  msgs.forEach((m) => {
+    const dateLbl = formatDateLabel(m.created_at);
+    if (dateLbl !== lastDate) {
+      lastDate = dateLbl;
+      const div = document.createElement('div');
+      div.className = 'date-divider';
+      div.textContent = dateLbl;
+      area.appendChild(div);
     }
 
-    if (msg.msg_type === 'system') {
-      box.insertAdjacentHTML('beforeend', `
-        <div class="msg-row system"><div class="system-pill">${escapeHtml(msg.content)} • ${formatTime(msg.created_at)}</div></div>
-      `);
-      return;
-    }
-
-    const mine = msg.user_id === state.user.id;
-    const canDelete = mine || isChannelOwner;
-    const senderProf = state.profilesById[msg.user_id];
-    const isRead = mine && otherReadMs > 0 && otherReadMs >= new Date(msg.created_at).getTime();
-
+    const isOut = m.user_id === state.user.id;
     const row = document.createElement('div');
-    row.className = `msg-row ${mine ? 'mine' : ''}`;
+    row.id = `msg-${m.id}`;
+    row.className = 'msg-row ' + (isChan ? 'channel-post' : isOut ? 'out' : 'in');
 
     const av = document.createElement('div');
-    av.className = 'avatar';
-    av.style.width = '32px';
-    av.style.height = '32px';
-    av.style.fontSize = '15px';
-    av.style.cursor = 'pointer';
-    renderAvatarEl(av, senderProf, '💬');
-    if (senderProf) av.onclick = () => openUserInfoModal(senderProf.id);
-    row.appendChild(av);
-
-    const bubble = document.createElement('div');
-    bubble.className = `bubble ${msg.msg_type === 'video_note' ? 'circle-bubble' : ''}`;
-
-    if (!mine && msg.msg_type !== 'video_note') {
-      const senderName = senderProf?.display_name || msg.username || 'User';
-      bubble.insertAdjacentHTML('beforeend', `<div class="bubble-sender">${escapeHtml(senderName)}</div>`);
+    av.className = 'avatar-sm';
+    if (isChan) {
+      if (room.sign_messages && state.profilesById[m.user_id]) {
+        renderAvatar(av, state.profilesById[m.user_id]);
+      } else {
+        renderAvatar(av, { avatar_url: room.avatar_url, avatar_emoji: '📢', avatar_color: '#7c3aed' });
+      }
+    } else {
+      renderAvatar(av, state.profilesById[m.user_id] || { avatar_emoji: '👤' });
     }
 
-    if (msg.media_url) {
-      if (msg.msg_type === 'video_note') {
-        const wrap = document.createElement('div');
-        wrap.className = 'video-note-wrap';
-        const vid = document.createElement('video');
-        vid.src = msg.media_url;
-        vid.playsInline = true;
-        vid.loop = true;
-        vid.muted = true;
-        wrap.appendChild(vid);
-        wrap.insertAdjacentHTML('beforeend', `<span class="video-note-badge">⭕ Нажмите</span>`);
-        wrap.onclick = () => {
-          if (vid.paused) {
-            vid.muted = false;
-            vid.play().catch(() => {});
-          } else {
-            vid.pause();
-          }
-        };
-        bubble.appendChild(wrap);
-      } else if (msg.msg_type === 'voice' || (msg.media_type || '').startsWith('audio/')) {
-        const audio = document.createElement('audio');
-        audio.className = 'media-audio';
-        audio.controls = true;
-        audio.src = msg.media_url;
-        bubble.appendChild(audio);
-      } else if ((msg.media_type || '').startsWith('image/')) {
-        const img = document.createElement('img');
-        img.className = 'media-img';
-        img.src = msg.media_url;
-        img.alt = msg.file_name || 'Изображение';
-        img.onclick = () => {
-          $('lightbox-img').src = msg.media_url;
-          $('lightbox-modal').classList.remove('hidden');
-        };
-        bubble.appendChild(img);
-      } else if ((msg.media_type || '').startsWith('video/')) {
-        const vid = document.createElement('video');
-        vid.className = 'media-video';
-        vid.controls = true;
-        vid.playsInline = true;
-        vid.src = msg.media_url;
-        bubble.appendChild(vid);
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+
+    let authorLine = '';
+    if (isChan) {
+      const authorProf = state.profilesById[m.user_id];
+      const label = room.sign_messages && authorProf
+        ? `${room.name} • ${authorProf.display_name || authorProf.username}`
+        : room.name;
+      authorLine = `<div class="bubble-author">${escapeHtml(label)}</div>`;
+    } else if (!isOut && room?.is_group) {
+      const authorProf = state.profilesById[m.user_id];
+      authorLine = `<div class="bubble-author">${escapeHtml(authorProf?.display_name || m.username || 'User')}</div>`;
+    }
+
+    let mediaHtml = '';
+    if (m.media_url) {
+      if (m.msg_type === 'image') {
+        mediaHtml = `<img class="msg-img" src="${escapeHtml(m.media_url)}" onclick="openLightbox('${escapeHtml(m.media_url)}')" />`;
+      } else if (m.msg_type === 'video') {
+        mediaHtml = `<video class="msg-video" controls src="${escapeHtml(m.media_url)}"></video>`;
+      } else if (m.msg_type === 'circle') {
+        mediaHtml = `<video class="msg-circle" controls playsinline src="${escapeHtml(m.media_url)}"></video>`;
+      } else if (m.msg_type === 'voice' || m.msg_type === 'audio') {
+        mediaHtml = `<audio class="msg-audio" controls src="${escapeHtml(m.media_url)}"></audio>`;
       } else {
-        const card = document.createElement('a');
-        card.className = 'file-card';
-        card.href = msg.media_url;
-        card.target = '_blank';
-        card.download = msg.file_name || 'file';
-        card.innerHTML = `
-          <span class="file-icon">📄</span>
-          <div class="file-info">
-            <div class="file-name">${escapeHtml(msg.file_name || 'Файл')}</div>
-            <div class="file-size">${formatBytes(msg.file_size)} • Скачать</div>
-          </div>
-        `;
-        bubble.appendChild(card);
+        mediaHtml = `<a class="file-card" href="${escapeHtml(m.media_url)}" target="_blank" download>📄 ${escapeHtml(m.file_name || 'Файл')}</a>`;
       }
     }
 
-    if (msg.content && msg.msg_type !== 'video_note') {
-      bubble.insertAdjacentHTML('beforeend', `<div class="bubble-text">${escapeHtml(msg.content)}</div>`);
+    const textHtml = m.content ? `<div>${escapeHtml(m.content)}</div>` : '';
+
+    let statusHtml = '';
+    if (isChan) {
+      if (room.show_views !== false) {
+        const viewCount = state.viewsByMessage[m.id]?.size || 1;
+        statusHtml = `<span class="views-badge" title="Уникальные просмотры">👁️ ${viewCount}</span>`;
+      }
+    } else if (isOut) {
+      const isRead = otherReadAt >= new Date(m.created_at).getTime();
+      statusHtml = `<span class="read-ticks ${isRead ? 'read' : ''}">${isRead ? '✓✓' : '✓'}</span>`;
     }
 
-    const meta = document.createElement('div');
-    meta.className = 'bubble-meta';
-    const ticksHtml = mine
-      ? `<span class="read-ticks ${isRead ? 'read' : ''}" title="${isRead ? 'Прочитано' : 'Отправлено'}">${isRead ? '✓✓' : '✓'}</span>`
-      : '';
-    meta.innerHTML = `<span>${formatTime(msg.created_at)}</span>${ticksHtml}`;
-    if (canDelete) {
-      const delBtn = document.createElement('button');
-      delBtn.className = 'msg-delete-btn';
-      delBtn.type = 'button';
-      delBtn.title = 'Удалить сообщение';
-      delBtn.textContent = '🗑️';
-      delBtn.onclick = (e) => {
-        e.stopPropagation();
-        deleteMessage(msg.id);
-      };
-      meta.appendChild(delBtn);
-    }
-    bubble.appendChild(meta);
+    const canDelete = isOut || admin;
+    const pinBtnHtml = isChan && admin ? `<button class="msg-action-btn" title="Закрепить" onclick="pinChannelMessage('${m.id}')">📌</button>` : '';
+    const delBtnHtml = canDelete ? `<button class="msg-action-btn" title="Удалить" onclick="deleteMessage('${m.id}')">🗑️</button>` : '';
+    const silentBadge = m.is_silent ? '<span title="Тихий пост">🔕</span>' : '';
 
+    let reactionsHtml = '';
+    if (isChan) {
+      const msgReacts = state.reactionsByMessage[m.id] || {};
+      const chips = CHANNEL_REACTIONS.map((emoji) => {
+        const usersSet = msgReacts[emoji] || new Set();
+        const active = usersSet.has(state.user.id) ? 'active' : '';
+        const cnt = usersSet.size;
+        return `<button class="reaction-chip ${active}" onclick="toggleReaction('${m.id}', '${emoji}')">${emoji}${cnt ? ` <span>${cnt}</span>` : ''}</button>`;
+      }).join('');
+      reactionsHtml = `<div class="reactions-bar">${chips}</div>`;
+    }
+
+    bubble.innerHTML = `
+      ${authorLine}
+      ${mediaHtml}
+      ${textHtml}
+      ${reactionsHtml}
+      <div class="bubble-meta">
+        ${silentBadge}
+        <span>${formatTime(m.created_at)}</span>
+        ${statusHtml}
+        ${pinBtnHtml}
+        ${delBtnHtml}
+      </div>
+    `;
+
+    row.appendChild(av);
     row.appendChild(bubble);
+    area.appendChild(row);
+  });
+
+  area.scrollTop = area.scrollHeight;
+}
+
+window.openLightbox = (url) => {
+  $('lightbox-img').src = url;
+  $('lightbox-modal').classList.remove('hidden');
+};
+$('lightbox-close').onclick = () => $('lightbox-modal').classList.add('hidden');
+
+window.toggleReaction = async (msgId, emoji) => {
+  const set = state.reactionsByMessage[msgId]?.[emoji];
+  if (set && set.has(state.user.id)) {
+    await sb.from('message_reactions').delete().eq('message_id', msgId).eq('user_id', state.user.id).eq('emoji', emoji);
+  } else {
+    await sb.from('message_reactions').insert({ message_id: msgId, user_id: state.user.id, emoji });
+  }
+  await loadChannelMeta([msgId]);
+  renderMessages(state.currentRoomId);
+};
+
+window.pinChannelMessage = async (msgId) => {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  if (!room || !isChannelAdmin(room)) return;
+  const newPinned = room.pinned_message_id === msgId ? null : msgId;
+  await sb.from('rooms').update({ pinned_message_id: newPinned }).eq('id', room.id);
+  room.pinned_message_id = newPinned;
+  await updatePinnedBar(room);
+  showToast('Канал', newPinned ? 'Сообщение закреплено' : 'Сообщение откреплено');
+};
+
+async function updatePinnedBar(room) {
+  const bar = $('pinned-bar');
+  if (!room?.is_channel || !room.pinned_message_id) {
+    bar.classList.add('hidden');
+    return;
+  }
+  const msgs = state.messagesByRoom[room.id] || [];
+  let pinned = msgs.find((m) => m.id === room.pinned_message_id);
+  if (!pinned) {
+    const { data } = await sb.from('messages').select('*').eq('id', room.pinned_message_id).maybeSingle();
+    pinned = data;
+  }
+  if (!pinned) {
+    bar.classList.add('hidden');
+    return;
+  }
+  $('pinned-preview').textContent = pinned.content || pinned.file_name || 'Медиа-публикация';
+  $('unpin-bar-btn').classList.toggle('hidden', !isChannelAdmin(room));
+  bar.classList.remove('hidden');
+  $('pinned-bar-content').onclick = () => {
+    const el = document.getElementById(`msg-${pinned.id}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+}
+
+$('unpin-bar-btn').onclick = () => {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  if (room?.pinned_message_id) window.pinChannelMessage(room.pinned_message_id);
+};
+
+window.deleteMessage = async (msgId) => {
+  await sb.from('messages').delete().eq('id', msgId);
+  const msgs = state.messagesByRoom[state.currentRoomId] || [];
+  state.messagesByRoom[state.currentRoomId] = msgs.filter((m) => m.id !== msgId);
+  renderMessages(state.currentRoomId);
+};
+
+$('silent-post-btn').onclick = () => {
+  state.silentPost = !state.silentPost;
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  if (room) updateComposerVisibility(room);
+};
+
+$('input-area').onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $('message-input').value.trim();
+  if (!text || !state.currentRoomId) return;
+  $('message-input').value = '';
+  await sendMessage({ content: text, msg_type: 'text' });
+};
+
+async function sendMessage({ content = '', msg_type = 'text', media_url = null, file_name = null, file_size = null }) {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  if (!room) return;
+  if (room.is_channel && !isChannelAdmin(room)) return;
+
+  const { data, error } = await sb.from('messages').insert({
+    room_id: room.id,
+    user_id: state.user.id,
+    username: state.profile.username,
+    content,
+    msg_type,
+    media_url,
+    file_name,
+    file_size,
+    is_silent: room.is_channel ? state.silentPost : false
+  }).select().single();
+
+  if (error) {
+    showToast('Ошибка отправки', error.message);
+    return;
+  }
+
+  if (!state.messagesByRoom[room.id]) state.messagesByRoom[room.id] = [];
+  state.messagesByRoom[room.id].push(data);
+  if (room.is_channel) {
+    await recordChannelViews([data.id]);
+    await loadChannelMeta([data.id]);
+  }
+  renderMessages(room.id);
+}
+
+async function uploadToChatMedia(fileOrBlob, fileName) {
+  if (fileOrBlob.size > MAX_UPLOAD_BYTES) {
+    showToast('Ошибка', 'Файл превышает 50 МБ');
+    return null;
+  }
+  const safeName = `${Date.now()}_${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+  const path = `${state.user.id}/${safeName}`;
+  const { error } = await sb.storage.from('chat-media').upload(path, fileOrBlob, { upsert: true });
+  if (error) {
+    showToast('Ошибка загрузки', error.message);
+    return null;
+  }
+  const { data } = sb.storage.from('chat-media').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+$('attach-btn').onclick = () => $('file-upload-input').click();
+$('file-upload-input').onchange = async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  const url = await uploadToChatMedia(file, file.name);
+  if (!url) return;
+  let type = 'file';
+  if (file.type.startsWith('image/')) type = 'image';
+  else if (file.type.startsWith('video/')) type = 'video';
+  else if (file.type.startsWith('audio/')) type = 'audio';
+  await sendMessage({ msg_type: type, media_url: url, file_name: file.name, file_size: file.size });
+};
+
+$('voice-btn').onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.voiceChunks = [];
+    state.voiceRecorder = new MediaRecorder(stream);
+    state.voiceRecorder.ondataavailable = (e) => { if (e.data.size) state.voiceChunks.push(e.data); };
+    state.voiceRecorder.onstop = () => stream.getTracks().forEach((t) => t.stop());
+    state.voiceRecorder.start();
+    state.voiceSeconds = 0;
+    $('voice-rec-timer').textContent = '00:00';
+    $('voice-recording-bar').classList.remove('hidden');
+    state.voiceTimer = setInterval(() => {
+      state.voiceSeconds++;
+      const m = String(Math.floor(state.voiceSeconds / 60)).padStart(2, '0');
+      const s = String(state.voiceSeconds % 60).padStart(2, '0');
+      $('voice-rec-timer').textContent = `${m}:${s}`;
+    }, 1000);
+  } catch {
+    showToast('Микрофон', 'Нет доступа к микрофону');
+  }
+};
+
+$('voice-cancel-btn').onclick = () => {
+  clearInterval(state.voiceTimer);
+  if (state.voiceRecorder && state.voiceRecorder.state !== 'inactive') state.voiceRecorder.stop();
+  state.voiceChunks = [];
+  $('voice-recording-bar').classList.add('hidden');
+};
+
+$('voice-send-btn').onclick = async () => {
+  clearInterval(state.voiceTimer);
+  if (!state.voiceRecorder) return;
+  state.voiceRecorder.onstop = async () => {
+    const blob = new Blob(state.voiceChunks, { type: 'audio/webm' });
+    const url = await uploadToChatMedia(blob, 'voice.webm');
+    if (url) await sendMessage({ msg_type: 'voice', media_url: url, file_name: 'Голосовое сообщение' });
+  };
+  state.voiceRecorder.stop();
+  $('voice-recording-bar').classList.add('hidden');
+};
+
+$('circle-btn').onclick = async () => {
+  try {
+    state.circleStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    $('circle-preview').srcObject = state.circleStream;
+    $('circle-send-btn').classList.add('hidden');
+    $('circle-record-btn').classList.remove('hidden');
+    $('circle-record-btn').textContent = '● Начать запись';
+    $('circle-timer').textContent = '00:00 / 01:00';
+    $('circle-modal').classList.remove('hidden');
+  } catch {
+    showToast('Камера', 'Нет доступа к камере');
+  }
+};
+
+$('circle-record-btn').onclick = () => {
+  if (!state.circleRecorder || state.circleRecorder.state === 'inactive') {
+    state.circleChunks = [];
+    state.circleRecorder = new MediaRecorder(state.circleStream);
+    state.circleRecorder.ondataavailable = (e) => { if (e.data.size) state.circleChunks.push(e.data); };
+    state.circleRecorder.onstop = () => {
+      state.circleBlob = new Blob(state.circleChunks, { type: 'video/webm' });
+      $('circle-send-btn').classList.remove('hidden');
+      $('circle-record-btn').classList.add('hidden');
+    };
+    state.circleRecorder.start();
+    state.circleSeconds = 0;
+    $('circle-record-btn').textContent = '■ Стоп';
+    state.circleTimer = setInterval(() => {
+      state.circleSeconds++;
+      const s = String(state.circleSeconds).padStart(2, '0');
+      $('circle-timer').textContent = `00:${s} / 01:00`;
+      if (state.circleSeconds >= 60) $('circle-record-btn').click();
+    }, 1000);
+  } else {
+    clearInterval(state.circleTimer);
+    state.circleRecorder.stop();
+  }
+};
+
+$('circle-send-btn').onclick = async () => {
+  if (!state.circleBlob) return;
+  const url = await uploadToChatMedia(state.circleBlob, 'circle.webm');
+  closeCircleModal();
+  if (url) await sendMessage({ msg_type: 'circle', media_url: url, file_name: 'Видеокружок' });
+};
+
+function closeCircleModal() {
+  clearInterval(state.circleTimer);
+  if (state.circleStream) state.circleStream.getTracks().forEach((t) => t.stop());
+  state.circleStream = null;
+  state.circleRecorder = null;
+  $('circle-modal').classList.add('hidden');
+}
+$('circle-close-btn').onclick = closeCircleModal;
+
+async function openOrCreateDm(otherId) {
+  const existing = state.rooms.find((r) => !r.is_group && !r.is_channel && getDmPartner(r)?.id === otherId);
+  if (existing) {
+    await selectRoom(existing.id);
+    return;
+  }
+  const other = state.profilesById[otherId];
+  const { data: room, error } = await sb.from('rooms').insert({
+    name: `DM: ${state.profile.username} & ${other?.username || 'User'}`,
+    is_group: false,
+    is_channel: false,
+    created_by: state.user.id
+  }).select().single();
+
+  if (error || !room) return;
+  await sb.from('room_members').insert([
+    { room_id: room.id, user_id: state.user.id, role: 'member' },
+    { room_id: room.id, user_id: otherId, role: 'member' }
+  ]);
+  await loadRooms();
+  await selectRoom(room.id);
+}
+
+$('new-chat-btn').onclick = () => $('new-chat-modal').classList.remove('hidden');
+
+$('start-dm-btn').onclick = async () => {
+  const uname = $('dm-username-input').value.trim().replace(/^@+/, '').toLowerCase();
+  const target = Object.values(state.profilesById).find((p) => (p.username || '').toLowerCase() === uname);
+  if (!target) return showToast('Не найдено', 'Пользователь не найден');
+  $('new-chat-modal').classList.add('hidden');
+  await openOrCreateDm(target.id);
+};
+
+$('create-room-btn').onclick = async () => {
+  const name = $('new-room-name').value.trim();
+  const desc = $('new-room-desc').value.trim();
+  const isChan = $('new-room-is-channel').checked;
+  if (!name) return;
+
+  const { data: room, error } = await sb.from('rooms').insert({
+    name,
+    description: desc,
+    is_channel: isChan,
+    is_group: !isChan,
+    is_public: true,
+    show_views: true,
+    created_by: state.user.id
+  }).select().single();
+
+  if (error || !room) return showToast('Ошибка', error?.message || 'Не удалось создать');
+  await sb.from('room_members').insert({ room_id: room.id, user_id: state.user.id, role: 'owner' });
+  $('new-chat-modal').classList.add('hidden');
+  $('new-room-name').value = '';
+  $('new-room-desc').value = '';
+  await loadRooms();
+  await selectRoom(room.id);
+};
+
+$('delete-chat-btn').onclick = async () => {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  if (!room || room.name === OFFICIAL_CHANNEL_NAME) return;
+  if (!confirm(`Удалить "${room.name}"?`)) return;
+  await sb.from('rooms').delete().eq('id', room.id);
+  state.currentRoomId = null;
+  await loadRooms();
+  if (state.rooms[0]) await selectRoom(state.rooms[0].id);
+};
+
+$('chat-header-info').onclick = () => {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  if (!room) return;
+  if (room.is_channel) {
+    openChannelProfileModal(room);
+  } else {
+    const partner = getDmPartner(room);
+    if (partner) openUserInfoModal(partner);
+  }
+};
+
+function openChannelProfileModal(room) {
+  const banner = $('cp-banner');
+  banner.style.backgroundImage = room.banner_url ? `url(${room.banner_url})` : '';
+  banner.style.background = room.banner_url ? `url(${room.banner_url}) center/cover` : (room.banner_color || BANNER_COLORS[0]);
+
+  renderAvatar($('cp-avatar'), { avatar_url: room.avatar_url, avatar_emoji: '📢', avatar_color: '#7c3aed' });
+  $('cp-name').textContent = room.name;
+  $('cp-handle').textContent = room.channel_username ? '@' + room.channel_username.replace(/^@+/, '') : (room.is_public === false ? 'Приватный канал' : 'Публичный канал');
+
+  const subs = (state.roomMembersByRoom[room.id] || []).length;
+  $('cp-subs-count').textContent = `${subs} подписчиков`;
+  $('cp-desc').textContent = room.description || 'Описание канала не указано.';
+
+  const msgs = state.messagesByRoom[room.id] || [];
+  let totalViews = 0;
+  msgs.forEach((m) => { totalViews += state.viewsByMessage[m.id]?.size || 1; });
+
+  $('cp-stat-posts').textContent = msgs.length;
+  $('cp-stat-views').textContent = totalViews;
+  $('cp-stat-type').textContent = room.is_public === false ? 'Приватный' : 'Публичный';
+
+  const subbed = isRoomSubscribed(room.id);
+  $('cp-sub-btn').textContent = subbed ? 'Отписаться' : 'Подписаться';
+  $('cp-sub-btn').classList.toggle('hidden', getMyRoleInRoom(room) === 'owner');
+  $('cp-mute-btn').textContent = state.mutedChannels.has(room.id) ? '🔕 Вкл. звук' : '🔔 Выкл. звук';
+  $('cp-open-settings-btn').classList.toggle('hidden', !isChannelAdmin(room));
+
+  $('channel-profile-modal').classList.remove('hidden');
+}
+
+async function toggleChannelSubscription(roomId) {
+  if (isRoomSubscribed(roomId)) {
+    await sb.from('room_members').delete().eq('room_id', roomId).eq('user_id', state.user.id);
+  } else {
+    await sb.from('room_members').upsert({ room_id: roomId, user_id: state.user.id, role: 'member' });
+  }
+  await loadRooms();
+  const room = state.rooms.find((r) => r.id === roomId);
+  if (room) {
+    updateChatHeader(room);
+    updateComposerVisibility(room);
+    if (!$('channel-profile-modal').classList.contains('hidden')) openChannelProfileModal(room);
+  }
+}
+
+function toggleChannelMute(roomId) {
+  if (state.mutedChannels.has(roomId)) state.mutedChannels.delete(roomId);
+  else state.mutedChannels.add(roomId);
+  localStorage.setItem('trebs_muted_channels', JSON.stringify([...state.mutedChannels]));
+  const room = state.rooms.find((r) => r.id === roomId);
+  if (room) {
+    updateComposerVisibility(room);
+    if (!$('channel-profile-modal').classList.contains('hidden')) openChannelProfileModal(room);
+  }
+}
+
+$('cp-sub-btn').onclick = () => toggleChannelSubscription(state.currentRoomId);
+$('channel-sub-toggle-btn').onclick = () => toggleChannelSubscription(state.currentRoomId);
+$('cp-mute-btn').onclick = () => toggleChannelMute(state.currentRoomId);
+$('channel-mute-toggle-btn').onclick = () => toggleChannelMute(state.currentRoomId);
+
+$('cp-open-settings-btn').onclick = () => {
+  $('channel-profile-modal').classList.add('hidden');
+  openChannelSettingsModal();
+};
+$('channel-settings-header-btn').onclick = () => openChannelSettingsModal();
+
+function openChannelSettingsModal() {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  if (!room || !isChannelAdmin(room)) return;
+
+  state.editingChannelBannerColor = room.banner_color || BANNER_COLORS[0];
+  state.editingChannelBannerUrl = room.banner_url || null;
+  state.editingChannelAvatarUrl = room.avatar_url || null;
+
+  renderChannelSettingsPreviews();
+  $('cs-name').value = room.name || '';
+  $('cs-username').value = room.channel_username ? '@' + room.channel_username.replace(/^@+/, '') : '';
+  $('cs-desc').value = room.description || '';
+  $('cs-is-public').checked = room.is_public !== false;
+  $('cs-sign-messages').checked = !!room.sign_messages;
+  $('cs-show-views').checked = room.show_views !== false;
+  $('cs-delete-channel-btn').classList.toggle('hidden', room.name === OFFICIAL_CHANNEL_NAME || getMyRoleInRoom(room) !== 'owner');
+
+  const sw = $('cs-banner-swatches');
+  sw.innerHTML = '';
+  BANNER_COLORS.forEach((grad) => {
+    const dot = document.createElement('div');
+    dot.className = 'swatch';
+    dot.style.background = grad;
+    dot.onclick = () => {
+      state.editingChannelBannerColor = grad;
+      state.editingChannelBannerUrl = null;
+      renderChannelSettingsPreviews();
+    };
+    sw.appendChild(dot);
+  });
+
+  renderChannelMembersAdminList(room);
+  renderChannelStatsTab(room);
+
+  $('channel-settings-modal').classList.remove('hidden');
+}
+
+function renderChannelSettingsPreviews() {
+  const b = $('cs-banner-preview');
+  b.style.background = state.editingChannelBannerUrl
+    ? `url(${state.editingChannelBannerUrl}) center/cover`
+    : (state.editingChannelBannerColor || BANNER_COLORS[0]);
+  renderAvatar($('cs-avatar-preview'), {
+    avatar_url: state.editingChannelAvatarUrl,
+    avatar_emoji: '📢',
+    avatar_color: '#7c3aed'
+  });
+}
+
+$('cs-banner-upload').onchange = async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  const url = await uploadToChatMedia(file, `ch_banner_${file.name}`);
+  if (url) {
+    state.editingChannelBannerUrl = url;
+    renderChannelSettingsPreviews();
+  }
+};
+$('cs-banner-clear').onclick = () => {
+  state.editingChannelBannerUrl = null;
+  renderChannelSettingsPreviews();
+};
+$('cs-avatar-upload').onchange = async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  const url = await uploadToChatMedia(file, `ch_avatar_${file.name}`);
+  if (url) {
+    state.editingChannelAvatarUrl = url;
+    renderChannelSettingsPreviews();
+  }
+};
+$('cs-avatar-clear').onclick = () => {
+  state.editingChannelAvatarUrl = null;
+  renderChannelSettingsPreviews();
+};
+
+$('cs-save-btn').onclick = async () => {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  if (!room) return;
+
+  const updates = {
+    name: $('cs-name').value.trim() || room.name,
+    channel_username: $('cs-username').value.trim().replace(/^@+/, ''),
+    description: $('cs-desc').value.trim(),
+    is_public: $('cs-is-public').checked,
+    sign_messages: $('cs-sign-messages').checked,
+    show_views: $('cs-show-views').checked,
+    banner_color: state.editingChannelBannerColor,
+    banner_url: state.editingChannelBannerUrl,
+    avatar_url: state.editingChannelAvatarUrl
+  };
+
+  const { error } = await sb.from('rooms').update(updates).eq('id', room.id);
+  if (error) return showToast('Ошибка', error.message);
+
+  Object.assign(room, updates);
+  updateChatHeader(room);
+  renderChatList();
+  renderMessages(room.id);
+  $('channel-settings-modal').classList.add('hidden');
+  showToast('Канал', 'Настройки сохранены');
+};
+
+$('cs-delete-channel-btn').onclick = async () => {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  if (!room || room.name === OFFICIAL_CHANNEL_NAME) return;
+  if (!confirm(`Удалить канал "${room.name}" навсегда?`)) return;
+  await sb.from('rooms').delete().eq('id', room.id);
+  $('channel-settings-modal').classList.add('hidden');
+  state.currentRoomId = null;
+  await loadRooms();
+  if (state.rooms[0]) await selectRoom(state.rooms[0].id);
+};
+
+document.querySelectorAll('.cs-tab').forEach((tab) => {
+  tab.onclick = () => {
+    document.querySelectorAll('.cs-tab').forEach((t) => t.classList.toggle('active', t === tab));
+    ['general', 'admins', 'stats'].forEach((k) => {
+      $(`cs-tab-${k}`).classList.toggle('hidden', tab.dataset.csTab !== k);
+    });
+  };
+});
+
+function renderChannelMembersAdminList(room) {
+  const box = $('cs-members-list');
+  box.innerHTML = '';
+  const members = state.roomMembersByRoom[room.id] || [];
+  const isOwner = getMyRoleInRoom(room) === 'owner';
+
+  members.forEach((m) => {
+    const prof = state.profilesById[m.user_id];
+    if (!prof) return;
+    const role = m.user_id === room.created_by ? 'owner' : (m.role || 'member');
+    const row = document.createElement('div');
+    row.className = 'cs-member-row';
+
+    const av = document.createElement('div');
+    av.className = 'avatar-sm';
+    renderAvatar(av, prof);
+
+    const info = document.createElement('div');
+    info.className = 'cs-member-info';
+    info.appendChild(av);
+    info.innerHTML += `<div><div style="font-size:13px;font-weight:700">${escapeHtml(prof.display_name || prof.username)}</div><div style="font-size:11px;color:var(--muted)">@${escapeHtml(prof.username)}</div></div>`;
+
+    const acts = document.createElement('div');
+    acts.className = 'cs-member-actions';
+    const badge = document.createElement('span');
+    badge.className = 'role-badge';
+    badge.textContent = role === 'owner' ? 'Владелец' : role === 'admin' ? 'Админ' : 'Подписчик';
+    acts.appendChild(badge);
+
+    if (isOwner && m.user_id !== state.user.id) {
+      const toggleAdm = document.createElement('button');
+      toggleAdm.className = 'btn-secondary-sm';
+      toggleAdm.textContent = role === 'admin' ? 'Снять' : 'Админ';
+      toggleAdm.onclick = async () => {
+        const nextRole = role === 'admin' ? 'member' : 'admin';
+        await sb.from('room_members').update({ role: nextRole }).eq('room_id', room.id).eq('user_id', m.user_id);
+        await loadRooms();
+        renderChannelMembersAdminList(room);
+      };
+      acts.appendChild(toggleAdm);
+
+      const kickBtn = document.createElement('button');
+      kickBtn.className = 'btn-danger-sm';
+      kickBtn.textContent = '✕';
+      kickBtn.onclick = async () => {
+        await sb.from('room_members').delete().eq('room_id', room.id).eq('user_id', m.user_id);
+        await loadRooms();
+        renderChannelMembersAdminList(room);
+      };
+      acts.appendChild(kickBtn);
+    }
+
+    row.appendChild(info);
+    row.appendChild(acts);
     box.appendChild(row);
   });
-
-  box.scrollTop = box.scrollHeight;
 }
 
-async function sendTextMessage() {
-  const input = $('message-input');
-  const text = input.value.trim();
-  if (!text || !state.activeRoom) return;
-  if (state.activeRoom.is_channel && state.activeRoom.created_by && state.activeRoom.created_by !== state.user.id) {
-    return alert('В этом канале писать может только администратор.');
-  }
+$('cs-add-admin-btn').onclick = async () => {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  if (!room) return;
+  const uname = $('cs-add-admin-input').value.trim().replace(/^@+/, '').toLowerCase();
+  const target = Object.values(state.profilesById).find((p) => (p.username || '').toLowerCase() === uname);
+  if (!target) return showToast('Ошибка', 'Пользователь не найден');
+  await sb.from('room_members').upsert({ room_id: room.id, user_id: target.id, role: 'admin' }, { onConflict: 'room_id,user_id' });
+  $('cs-add-admin-input').value = '';
+  await loadRooms();
+  renderChannelMembersAdminList(room);
+  showToast('Админ назначен', `@${target.username}`);
+};
 
-  input.value = '';
-  const payload = {
-    room_id: state.activeRoom.id,
-    user_id: state.user.id,
-    username: state.profile?.username || 'User',
-    content: text,
-    msg_type: 'text'
-  };
-  await sb.from('messages').insert(payload);
-  await syncLatestMessages();
+function renderChannelStatsTab(room) {
+  const subs = (state.roomMembersByRoom[room.id] || []).length;
+  const msgs = state.messagesByRoom[room.id] || [];
+  let totalViews = 0;
+  msgs.forEach((m) => { totalViews += state.viewsByMessage[m.id]?.size || 1; });
+  $('st-subs').textContent = subs;
+  $('st-posts').textContent = msgs.length;
+  $('st-views').textContent = totalViews;
+  $('st-avg').textContent = msgs.length ? Math.round(totalViews / msgs.length) : 0;
 }
 
-async function uploadAndSendFile(fileOrBlob, fileName, mimeType, msgType = 'file', caption = '') {
-  if (!state.activeRoom) return;
-  if (fileOrBlob.size > MAX_UPLOAD_BYTES) {
-    return alert('Файл слишком большой! Максимум 50 МБ.');
-  }
+let editBannerColor = null;
+let editBannerUrl = null;
+let editAvatarUrl = null;
 
-  $('upload-progress-bar').classList.remove('hidden');
-  try {
-    const ext = (fileName.split('.').pop() || 'bin').replace(/[^a-zA-Z0-9]/g, '');
-    const path = `${state.user.id}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+$('my-profile-trigger').onclick = () => {
+  editBannerColor = state.profile.banner_color || BANNER_COLORS[0];
+  editBannerUrl = state.profile.banner_url || null;
+  editAvatarUrl = state.profile.avatar_url || null;
+  $('edit-display-name').value = state.profile.display_name || '';
+  $('edit-username').value = '@' + (state.profile.username || '');
+  $('edit-bio').value = state.profile.bio || '';
+  $('edit-wallet').value = state.profile.wallet_address || '';
 
-    const { error: upErr } = await sb.storage.from('chat-media').upload(path, fileOrBlob, {
-      contentType: mimeType || 'application/octet-stream',
-      upsert: false
-    });
-    if (upErr) throw upErr;
-
-    const { data: pub } = sb.storage.from('chat-media').getPublicUrl(path);
-    await sb.from('messages').insert({
-      room_id: state.activeRoom.id,
-      user_id: state.user.id,
-      username: state.profile?.username || 'User',
-      content: caption || (msgType === 'voice' ? '🎤 Голосовое сообщение' : ''),
-      msg_type: msgType,
-      media_url: pub.publicUrl,
-      media_type: mimeType || 'application/octet-stream',
-      file_name: fileName,
-      file_size: fileOrBlob.size
-    });
-    await syncLatestMessages();
-  } catch (err) {
-    alert('Ошибка загрузки файла: ' + (err.message || err));
-  } finally {
-    $('upload-progress-bar').classList.add('hidden');
-  }
-}
-
-async function startVoiceRecording() {
-  if (!state.activeRoom) return;
-  try {
-    state.recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
-    state.mediaRecorder = new MediaRecorder(state.recStream, { mimeType: mime });
-    state.recordedChunks = [];
-    state.recType = 'voice';
-    state.recCancelled = false;
-    state.recSeconds = 0;
-
-    state.mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) state.recordedChunks.push(e.data); };
-    state.mediaRecorder.onstop = async () => {
-      cleanupRecorderStream();
-      if (state.recCancelled || !state.recordedChunks.length) return;
-      const blob = new Blob(state.recordedChunks, { type: mime });
-      const ext = mime.includes('mp4') ? 'm4a' : 'webm';
-      await uploadAndSendFile(blob, `voice_${Date.now()}.${ext}`, mime, 'voice');
-    };
-
-    state.mediaRecorder.start();
-    $('composer-area').classList.add('hidden');
-    $('voice-recording-bar').classList.remove('hidden');
-    $('voice-rec-timer').textContent = '0:00';
-    state.recTimerId = setInterval(() => {
-      state.recSeconds += 1;
-      $('voice-rec-timer').textContent = formatDuration(state.recSeconds);
-    }, 1000);
-  } catch (err) {
-    alert('Нет доступа к микрофону: ' + err.message);
-  }
-}
-
-async function startCircleRecording() {
-  if (!state.activeRoom) return;
-  try {
-    state.recStream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 480 }, height: { ideal: 480 }, facingMode: 'user' },
-      audio: true
-    });
-    $('circle-preview-video').srcObject = state.recStream;
-
-    const mime = MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : 'video/mp4';
-    state.mediaRecorder = new MediaRecorder(state.recStream, { mimeType: mime });
-    state.recordedChunks = [];
-    state.recType = 'video_note';
-    state.recCancelled = false;
-    state.recSeconds = 0;
-
-    state.mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) state.recordedChunks.push(e.data); };
-    state.mediaRecorder.onstop = async () => {
-      cleanupRecorderStream();
-      if (state.recCancelled || !state.recordedChunks.length) return;
-      const blob = new Blob(state.recordedChunks, { type: mime });
-      const ext = mime.includes('mp4') ? 'mp4' : 'webm';
-      await uploadAndSendFile(blob, `circle_${Date.now()}.${ext}`, mime, 'video_note');
-    };
-
-    state.mediaRecorder.start();
-    $('circle-modal').classList.remove('hidden');
-    $('circle-rec-timer').textContent = '0:00';
-    state.recTimerId = setInterval(() => {
-      state.recSeconds += 1;
-      $('circle-rec-timer').textContent = formatDuration(state.recSeconds);
-      if (state.recSeconds >= 60) stopActiveRecording(false);
-    }, 1000);
-  } catch (err) {
-    alert('Нет доступа к камере или микрофону: ' + err.message);
-  }
-}
-
-function stopActiveRecording(cancel = false) {
-  state.recCancelled = cancel;
-  if (state.recTimerId) {
-    clearInterval(state.recTimerId);
-    state.recTimerId = null;
-  }
-  if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
-    state.mediaRecorder.stop();
-  } else {
-    cleanupRecorderStream();
-  }
-  $('voice-recording-bar').classList.add('hidden');
-  $('circle-modal').classList.add('hidden');
-  if (state.activeRoom) $('composer-area').classList.remove('hidden');
-}
-
-function cleanupRecorderStream() {
-  if (state.recStream) {
-    state.recStream.getTracks().forEach((t) => t.stop());
-    state.recStream = null;
-  }
-  $('circle-preview-video').srcObject = null;
-}
-
-function compressImage(file, maxW, maxH) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * ratio);
-      canvas.height = Math.round(img.height * ratio);
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL('image/jpeg', 0.82));
-    };
-    img.onerror = reject;
-    img.src = url;
+  const sw = $('banner-color-swatches');
+  sw.innerHTML = '';
+  BANNER_COLORS.forEach((grad) => {
+    const dot = document.createElement('div');
+    dot.className = 'swatch';
+    dot.style.background = grad;
+    dot.onclick = () => { editBannerColor = grad; editBannerUrl = null; renderMyEditPreviews(); };
+    sw.appendChild(dot);
   });
-}
-
-function openProfileModal() {
-  const p = state.profile;
-  if (!p) return;
-  state.pendingAvatarUrl = p.avatar_url || null;
-  state.pendingBannerUrl = p.banner_url || null;
-  state.selectedBannerColor = p.banner_color || '#7c3aed';
-
-  updateBannerPreview($('profile-banner-preview'), state.selectedBannerColor, state.pendingBannerUrl);
-  renderAvatarEl($('profile-avatar-preview'), { ...p, avatar_url: state.pendingAvatarUrl });
-  $('profile-username-badge').textContent = `@${p.username}`;
-  $('profile-display-name').value = p.display_name || '';
-  $('profile-bio').value = p.bio || '';
-
-  document.querySelectorAll('#banner-color-picker .color-dot').forEach((dot) => {
-    dot.classList.toggle('active', dot.dataset.color === state.selectedBannerColor);
-  });
-
+  renderMyEditPreviews();
   $('profile-modal').classList.remove('hidden');
+};
+
+function renderMyEditPreviews() {
+  $('profile-banner-preview').style.background = editBannerUrl
+    ? `url(${editBannerUrl}) center/cover`
+    : (editBannerColor || BANNER_COLORS[0]);
+  renderAvatar($('profile-avatar-preview'), { ...state.profile, avatar_url: editAvatarUrl });
 }
 
-function updateBannerPreview(el, color, url) {
-  if (!el) return;
-  if (url) {
-    el.style.backgroundImage = `url("${url}")`;
-    el.style.backgroundColor = color || '#7c3aed';
-  } else {
-    el.style.backgroundImage = '';
-    el.style.backgroundColor = color || '#7c3aed';
-  }
-}
+$('banner-upload-input').onchange = async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  const url = await uploadToChatMedia(file, `banner_${file.name}`);
+  if (url) { editBannerUrl = url; renderMyEditPreviews(); }
+};
+$('banner-clear-btn').onclick = () => { editBannerUrl = null; renderMyEditPreviews(); };
 
-async function saveProfile() {
+$('avatar-upload-input').onchange = async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  const url = await uploadToChatMedia(file, `avatar_${file.name}`);
+  if (url) { editAvatarUrl = url; renderMyEditPreviews(); }
+};
+$('avatar-clear-btn').onclick = () => { editAvatarUrl = null; renderMyEditPreviews(); };
+
+$('save-profile-btn').onclick = async () => {
   const updates = {
-    display_name: $('profile-display-name').value.trim() || state.profile.username,
-    bio: $('profile-bio').value.trim(),
-    avatar_url: state.pendingAvatarUrl,
-    banner_color: state.selectedBannerColor,
-    banner_url: state.pendingBannerUrl
+    display_name: $('edit-display-name').value.trim(),
+    username: $('edit-username').value.trim().replace(/^@+/, ''),
+    bio: $('edit-bio').value.trim(),
+    banner_color: editBannerColor,
+    banner_url: editBannerUrl,
+    avatar_url: editAvatarUrl
   };
-  const { error } = await sb.from('profiles').update(updates).eq('id', state.user.id);
-  if (error) return alert('Ошибка сохранения профиля: ' + error.message);
-
-  state.profile = { ...state.profile, ...updates };
-  state.profilesById[state.user.id] = state.profile;
+  const { data, error } = await sb.from('profiles').update(updates).eq('id', state.user.id).select().single();
+  if (error) return showToast('Ошибка', error.message);
+  state.profile = data;
+  state.profilesById[data.id] = data;
   updateMyProfileUI();
-  renderChatList();
-  renderMessages();
   $('profile-modal').classList.add('hidden');
-}
+  showToast('Профиль', 'Изменения сохранены');
+};
 
-function openUserInfoModal(userId) {
-  const p = state.profilesById[userId];
-  if (!p) return;
-  updateBannerPreview($('info-banner'), p.banner_color || '#7c3aed', p.banner_url);
-  renderAvatarEl($('info-avatar'), p);
-  $('info-display-name').textContent = p.display_name || p.username;
-  $('info-username').textContent = `@${p.username}`;
-
-  const online = isUserOnline(p);
-  const stEl = $('info-online-status');
-  stEl.className = `status-text ${online ? 'online' : ''}`;
-  stEl.innerHTML = `<span class="status-dot ${online ? 'online' : 'offline'}"></span>${getOnlineText(p)}`;
-
-  $('info-bio').textContent = p.bio || 'Нет описания';
-
-  const isContact = state.contacts.includes(p.id);
-  $('info-toggle-contact-btn').textContent = isContact ? 'Удалить из контактов' : 'Добавить в контакты';
-  $('info-toggle-contact-btn').onclick = async () => {
-    if (isContact) {
-      await sb.from('contacts').delete().eq('user_id', state.user.id).eq('contact_id', p.id);
-    } else {
-      await sb.from('contacts').insert({ user_id: state.user.id, contact_id: p.id });
-    }
+function openUserInfoModal(prof) {
+  $('ui-banner').style.background = prof.banner_url
+    ? `url(${prof.banner_url}) center/cover`
+    : (prof.banner_color || BANNER_COLORS[0]);
+  renderAvatar($('ui-avatar'), prof);
+  $('ui-name').textContent = prof.display_name || prof.username;
+  $('ui-handle').textContent = '@' + prof.username;
+  $('ui-status').textContent = isOnline(prof) ? '🟢 в сети' : '⚫ не в сети';
+  $('ui-bio').textContent = prof.bio || 'Нет описания';
+  $('ui-chat-btn').onclick = () => { $('user-info-modal').classList.add('hidden'); openOrCreateDm(prof.id); };
+  $('ui-add-contact-btn').onclick = async () => {
+    await sb.from('contacts').upsert({ user_id: state.user.id, contact_id: prof.id });
     await loadContacts();
-    renderChatList();
-    $('user-info-modal').classList.add('hidden');
+    showToast('Контакты', `@${prof.username} добавлен`);
   };
-
-  $('info-start-dm-btn').onclick = () => {
-    $('user-info-modal').classList.add('hidden');
-    openOrCreateDm(p.id);
-  };
-  $('info-send-treb-btn').onclick = () => {
-    $('user-info-modal').classList.add('hidden');
-    $('transfer-to-input').value = `@${p.username}`;
-    $('transfer-modal').classList.remove('hidden');
-  };
-
   $('user-info-modal').classList.remove('hidden');
 }
 
-async function openOrCreateDm(otherId) {
-  const ids = [state.user.id, otherId].sort();
-  const roomName = `dm:${ids[0]}:${ids[1]}`;
-  let existing = state.rooms.find(
-    (r) => !r.is_group && !r.is_channel && (r.name === roomName || getDmPartner(r)?.id === otherId)
-  );
-  if (!existing) {
-    const { data: created } = await sb
-      .from('rooms')
-      .insert({ name: roomName, is_group: false, is_channel: false, created_by: state.user.id })
-      .select()
-      .single();
-    if (created) {
-      await sb.from('room_members').upsert([
-        { room_id: created.id, user_id: state.user.id },
-        { room_id: created.id, user_id: otherId }
-      ]);
-      await loadRooms();
-      existing = state.rooms.find((r) => r.id === created.id);
-    }
+$('settings-btn').onclick = async () => {
+  await loadMfaSettingsUI();
+  $('settings-modal').classList.remove('hidden');
+};
+
+document.querySelectorAll('.theme-chip').forEach((btn) => {
+  btn.onclick = () => applyTheme(btn.dataset.theme);
+});
+
+$('change-email-btn').onclick = async () => {
+  const email = $('new-email-input').value.trim();
+  if (!email) return;
+  const { error } = await sb.auth.updateUser({ email });
+  showToast('Email', error ? error.message : 'Письмо с подтверждением отправлено');
+};
+
+async function loadMfaSettingsUI() {
+  const box = $('mfa-status-box');
+  const { data } = await sb.auth.mfa.listFactors();
+  const verified = (data?.totp || []).find((f) => f.status === 'verified');
+  if (verified) {
+    box.innerHTML = `<div>✅ 2FA включена</div><button id="disable-mfa-btn" class="btn-danger">Отключить 2FA</button>`;
+    $('disable-mfa-btn').onclick = async () => {
+      await sb.auth.mfa.unenroll({ factorId: verified.id });
+      await loadMfaSettingsUI();
+    };
+  } else {
+    box.innerHTML = `<div>Защитите аккаунт и получите <strong>+100 MILE Coin</strong></div><button id="enable-mfa-btn" class="btn-primary">Подключить 2FA</button><div id="mfa-enroll-area"></div>`;
+    $('enable-mfa-btn').onclick = async () => {
+      const { data: enr, error } = await sb.auth.mfa.enroll({ factorType: 'totp' });
+      if (error) return showToast('Ошибка', error.message);
+      $('mfa-enroll-area').innerHTML = `
+        <img class="mfa-qr" src="${enr.totp.qr_code}" />
+        <input type="text" id="enroll-code-inp" placeholder="6-значный код" maxlength="6" />
+        <button id="verify-enroll-btn" class="btn-primary-sm">Подтвердить</button>
+      `;
+      $('verify-enroll-btn').onclick = async () => {
+        const code = $('enroll-code-inp').value.trim();
+        const { data: chal } = await sb.auth.mfa.challenge({ factorId: enr.id });
+        const { error: vErr } = await sb.auth.mfa.verify({ factorId: enr.id, challengeId: chal.id, code });
+        if (vErr) return showToast('Ошибка', 'Неверный код');
+        await sb.rpc('claim_mfa_reward');
+        await loadAllProfiles();
+        await loadMfaSettingsUI();
+        showToast('2FA подключена!', '+100 MILE Coin начислено');
+      };
+    };
   }
-  if (existing) await selectRoom(existing);
 }
 
-function subscribeCallSignaling() {
-  if (state.callChannel) sb.removeChannel(state.callChannel);
-  state.callChannel = sb.channel(`calls:${state.user.id}`);
-  state.callChannel
-    .on('broadcast', { event: 'signal' }, async ({ payload }) => {
-      if (payload.to !== state.user.id) return;
-      if (payload.type === 'offer') {
-        state.callPeerId = payload.from;
-        state.pendingOffer = payload;
-        const caller = state.profilesById[payload.from];
-        const callerLabel = caller ? `@${caller.username}` : '@User';
-        $('incoming-caller-name').textContent = callerLabel;
-        $('incoming-call-banner').classList.remove('hidden');
+$('logout-btn').onclick = async () => {
+  await sb.auth.signOut();
+  location.reload();
+};
 
-        playBeep(880);
-        showToast({
-          title: 'Входящий звонок',
-          body: `${callerLabel} звонит вам`,
-          icon: '📞'
-        });
-        if (state.notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification('Trebs Chat • Входящий звонок', { body: `${callerLabel} звонит вам` });
+$('transfer-btn').onclick = () => {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  const partner = getDmPartner(room);
+  $('transfer-to').value = partner ? '@' + partner.username : '';
+  $('transfer-modal').classList.remove('hidden');
+};
+
+$('confirm-transfer-btn').onclick = async () => {
+  const to = $('transfer-to').value.trim().replace(/^@+/, '');
+  const amount = parseFloat($('transfer-amount').value);
+  if (!to || !amount) return;
+  const { error } = await sb.rpc('transfer_coins', { recipient_username: to, amount });
+  if (error) return showToast('Ошибка', error.message);
+  await loadAllProfiles();
+  $('transfer-modal').classList.add('hidden');
+  showToast('Перевод', `Отправлено ${amount} TREB Coin → @${to}`);
+};
+
+$('exchange-btn').onclick = () => $('exchange-modal').classList.remove('hidden');
+$('confirm-exchange-btn').onclick = async () => {
+  const amt = parseFloat($('exchange-amount').value);
+  if (!amt) return;
+  const { error } = await sb.rpc('exchange_mile_to_treb', { mile_amount: amt });
+  if (error) return showToast('Ошибка', error.message);
+  await loadAllProfiles();
+  $('exchange-modal').classList.add('hidden');
+  showToast('Обмен выполнен', `${amt} MILE Coin → ${(amt * MILE_TO_TREB_RATE).toFixed(2)} TREB Coin`);
+};
+
+$('metamask-btn').onclick = async () => {
+  if (!window.ethereum) return showToast('Web3', 'Установите MetaMask');
+  const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+  if (accounts?.[0]) {
+    await sb.from('profiles').update({ wallet_address: accounts[0] }).eq('id', state.user.id);
+    await loadAllProfiles();
+    showToast('Web3', 'Кошелёк подключён');
+  }
+};
+
+const ICE_SERVERS = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+$('call-audio-btn').onclick = () => startCall(false);
+$('call-video-btn').onclick = () => startCall(true);
+
+async function startCall(withVideo) {
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  const partner = getDmPartner(room);
+  if (!partner) return;
+
+  state.callRoomId = room.id;
+  state.callPeerId = partner.id;
+  $('call-peer-name').textContent = partner.display_name || partner.username;
+  $('call-status-text').textContent = 'Вызов...';
+  $('call-overlay').classList.remove('hidden');
+
+  await initPeerConnection(withVideo);
+  const offer = await state.pc.createOffer();
+  await state.pc.setLocalDescription(offer);
+  await sb.from('call_signals').insert({
+    room_id: room.id,
+    sender_id: state.user.id,
+    receiver_id: partner.id,
+    type: 'offer',
+    payload: offer
+  });
+}
+
+async function initPeerConnection(withVideo) {
+  state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+  $('local-video').srcObject = state.localStream;
+  state.pc = new RTCPeerConnection(ICE_SERVERS);
+  state.localStream.getTracks().forEach((t) => state.pc.addTrack(t, state.localStream));
+
+  state.pc.ontrack = (e) => {
+    $('remote-video').srcObject = e.streams[0];
+    $('call-status-text').textContent = 'В разговоре';
+    startCallTimers();
+  };
+  state.pc.onicecandidate = async (e) => {
+    if (e.candidate && state.callPeerId) {
+      await sb.from('call_signals').insert({
+        room_id: state.callRoomId,
+        sender_id: state.user.id,
+        receiver_id: state.callPeerId,
+        type: 'ice',
+        payload: e.candidate
+      });
+    }
+  };
+}
+
+function startCallTimers() {
+  if (state.callTimer) return;
+  state.callSeconds = 0;
+  state.callTimer = setInterval(() => {
+    state.callSeconds++;
+    const m = String(Math.floor(state.callSeconds / 60)).padStart(2, '0');
+    const s = String(state.callSeconds % 60).padStart(2, '0');
+    $('call-mini-timer').textContent = `${m}:${s}`;
+    $('call-status-text').textContent = `В разговоре • ${m}:${s}`;
+  }, 1000);
+  state.callRewardInterval = setInterval(async () => {
+    await sb.rpc('reward_call_minute');
+    await loadAllProfiles();
+  }, 60000);
+}
+
+$('call-minimize-btn').onclick = () => {
+  $('call-overlay').classList.add('hidden');
+  $('call-mini-name').textContent = $('call-peer-name').textContent;
+  $('call-mini-bar').classList.remove('hidden');
+};
+$('call-mini-restore').onclick = () => {
+  $('call-mini-bar').classList.add('hidden');
+  $('call-overlay').classList.remove('hidden');
+};
+
+function hangupCall(notifyPeer = true) {
+  if (notifyPeer && state.callPeerId) {
+    sb.from('call_signals').insert({
+      room_id: state.callRoomId,
+      sender_id: state.user.id,
+      receiver_id: state.callPeerId,
+      type: 'hangup',
+      payload: {}
+    });
+  }
+  clearInterval(state.callTimer);
+  clearInterval(state.callRewardInterval);
+  state.callTimer = null;
+  state.callRewardInterval = null;
+  if (state.pc) state.pc.close();
+  if (state.localStream) state.localStream.getTracks().forEach((t) => t.stop());
+  state.pc = null;
+  state.localStream = null;
+  $('call-overlay').classList.add('hidden');
+  $('call-mini-bar').classList.add('hidden');
+}
+
+$('call-hangup-btn').onclick = () => hangupCall(true);
+$('mini-hangup-btn').onclick = () => hangupCall(true);
+
+async function syncAll() {
+  if (!state.user) return;
+  await loadAllProfiles();
+  if (state.currentRoomId) {
+    await loadMessages(state.currentRoomId);
+    await loadRooms();
+  }
+}
+
+function setupRealtime() {
+  sb.channel('trebs-live')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload) => {
+      const m = payload.new;
+      if (m.user_id === state.user.id) return;
+
+      const room = state.rooms.find((r) => r.id === m.room_id);
+      if (!room) await loadRooms();
+
+      if (m.room_id === state.currentRoomId) {
+        await loadMessages(m.room_id);
+        await markRoomRead(m.room_id);
+      } else {
+        state.unreadByRoom[m.room_id] = (state.unreadByRoom[m.room_id] || 0) + 1;
+        renderChatList();
+        const isMuted = m.is_silent || state.mutedChannels.has(m.room_id);
+        if (!isMuted) {
+          playNotifBeep();
+          const partner = getDmPartner(room);
+          const title = partner ? (partner.display_name || partner.username) : (room?.name || 'Новое сообщение');
+          const body = m.content || m.file_name || 'Медиа';
+          showToast(title, body, () => selectRoom(m.room_id));
+          if (Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+            new Notification(title, { body });
+          }
         }
-      } else if (payload.type === 'answer' && state.pc) {
-        await state.pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
-      } else if (payload.type === 'ice' && state.pc && payload.candidate) {
-        await state.pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
-      } else if (payload.type === 'hangup') {
-        endCall(false);
+      }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: `receiver_id=eq.${state.user.id}` }, async (payload) => {
+      const sig = payload.new;
+      if (sig.type === 'offer') {
+        const caller = state.profilesById[sig.sender_id];
+        playNotifBeep();
+        showToast('Входящий звонок', caller?.display_name || 'Собеседник', async () => {
+          state.callRoomId = sig.room_id;
+          state.callPeerId = sig.sender_id;
+          $('call-peer-name').textContent = caller?.display_name || 'Собеседник';
+          $('call-overlay').classList.remove('hidden');
+          await initPeerConnection(true);
+          await state.pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
+          const ans = await state.pc.createAnswer();
+          await state.pc.setLocalDescription(ans);
+          await sb.from('call_signals').insert({
+            room_id: sig.room_id,
+            sender_id: state.user.id,
+            receiver_id: sig.sender_id,
+            type: 'answer',
+            payload: ans
+          });
+        });
+      } else if (sig.type === 'answer' && state.pc) {
+        await state.pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
+      } else if (sig.type === 'ice' && state.pc) {
+        await state.pc.addIceCandidate(new RTCIceCandidate(sig.payload));
+      } else if (sig.type === 'hangup') {
+        hangupCall(false);
       }
     })
     .subscribe();
 }
 
-function sendSignal(to, payload) {
-  sb.channel(`calls:${to}`).send({
-    type: 'broadcast',
-    event: 'signal',
-    payload: { ...payload, from: state.user.id, to }
-  });
-}
-
-async function startCall(withVideo) {
-  const partner = getDmPartner(state.activeRoom);
-  if (!partner) return alert('Звонить можно только в личных чатах.');
-  state.callPeerId = partner.id;
-  state.isCaller = true;
-  await initPeerAndMedia(withVideo);
-  const offer = await state.pc.createOffer();
-  offer.sdp = boostOpus(offer.sdp);
-  await state.pc.setLocalDescription(offer);
-  sendSignal(partner.id, { type: 'offer', sdp: offer, withVideo });
-}
-
-async function acceptIncomingCall() {
-  const offer = state.pendingOffer;
-  if (!offer) return;
-  $('incoming-call-banner').classList.add('hidden');
-  state.isCaller = false;
-  await initPeerAndMedia(offer.withVideo);
-  await state.pc.setRemoteDescription(new RTCSessionDescription(offer.sdp));
-  const answer = await state.pc.createAnswer();
-  answer.sdp = boostOpus(answer.sdp);
-  await state.pc.setLocalDescription(answer);
-  sendSignal(offer.from, { type: 'answer', sdp: answer });
-}
-
-function boostOpus(sdp) {
-  return sdp.replace(/a=fmtp:111 /g, 'a=fmtp:111 maxaveragebitrate=96000;useinbandfec=1;');
-}
-
-async function initPeerAndMedia(withVideo) {
-  $('call-modal').classList.remove('hidden', 'minimized-mode');
-  $('minimize-call-btn').textContent = '🗕';
-  $('call-status-text').textContent = 'Соединение...';
-
-  const audioConstraints = {
-    echoCancellation: true,
-    autoGainControl: true,
-    noiseSuppression: state.nsEnabled
-  };
-
-  try {
-    state.localStream = await navigator.mediaDevices.getUserMedia({
-      audio: audioConstraints,
-      video: withVideo ? { width: { ideal: 640 }, height: { ideal: 480 } } : false
-    });
-  } catch {
-    state.localStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+$('notif-perm-btn').onclick = async () => {
+  if ('Notification' in window) {
+    const res = await Notification.requestPermission();
+    showToast('Уведомления', res === 'granted' ? 'Уведомления включены!' : 'Разрешение не выдано');
   }
+};
 
-  $('local-video').srcObject = state.localStream;
-  await populateMicrophones();
+$('mobile-back-btn').onclick = () => $('sidebar').classList.remove('mobile-hidden');
 
-  state.pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-  state.localStream.getTracks().forEach((t) => state.pc.addTrack(t, state.localStream));
+document.querySelectorAll('.modal-close').forEach((btn) => {
+  btn.onclick = () => $(btn.dataset.close)?.classList.add('hidden');
+});
 
-  state.pc.ontrack = (e) => {
-    $('remote-video').srcObject = e.streams[0];
-    $('remote-video').play().catch(() => {});
-  };
-  state.pc.onicecandidate = (e) => {
-    if (e.candidate && state.callPeerId) sendSignal(state.callPeerId, { type: 'ice', candidate: e.candidate });
-  };
-  state.pc.onconnectionstatechange = () => {
-    const st = state.pc?.connectionState;
-    if (st === 'connected') {
-      $('call-status-text').textContent = 'В звонке';
-      startCallTimer();
-    } else if (st === 'disconnected' || st === 'failed') {
-      state.pc.restartIce?.();
-    }
-  };
-  state.inCall = true;
-}
-
-async function populateMicrophones() {
-  const devices = await navigator.mediaDevices.enumerateDevices();
-  const mics = devices.filter((d) => d.kind === 'audioinput');
-  const sel = $('mic-select');
-  sel.innerHTML = '';
-  mics.forEach((m, i) => {
-    const opt = document.createElement('option');
-    opt.value = m.deviceId;
-    opt.textContent = m.label || `Микрофон ${i + 1}`;
-    sel.appendChild(opt);
-  });
-}
-
-function startCallTimer() {
-  if (state.callTimerId) return;
-  state.callSeconds = 0;
-  state.callMileEarned = 0;
-  state.callTimerId = setInterval(async () => {
-    state.callSeconds += 1;
-    $('call-timer-text').textContent = formatDuration(state.callSeconds);
-    if (state.callSeconds % 60 === 0) {
-      const { data: newMile } = await sb.rpc('reward_call_minute');
-      state.callMileEarned += CALL_MILE_PER_MINUTE;
-      $('call-mile-earned').textContent = `+${state.callMileEarned.toFixed(2)} MILE Coin`;
-      if (newMile !== null && state.profile) {
-        state.profile.mile_coins = newMile;
-        updateMyProfileUI();
-      }
-    }
-  }, 1000);
-}
-
-function endCall(notifyPeer = true) {
-  if (notifyPeer && state.callPeerId) sendSignal(state.callPeerId, { type: 'hangup' });
-  if (state.callTimerId) clearInterval(state.callTimerId);
-  state.callTimerId = null;
-  if (state.pc) state.pc.close();
-  state.pc = null;
-  if (state.localStream) state.localStream.getTracks().forEach((t) => t.stop());
-  state.localStream = null;
-  state.inCall = false;
-  state.callPeerId = null;
-  $('incoming-call-banner').classList.add('hidden');
-  $('call-modal').classList.add('hidden');
-  $('call-modal').classList.remove('minimized-mode');
-}
-
-async function refreshMfaUI() {
-  const { data } = await sb.auth.mfa.listFactors();
-  const verified = (data?.totp || []).find((f) => f.status === 'verified');
-  if (verified) {
-    $('mfa-status-text').textContent = '2FA включена ✅';
-    $('mfa-enroll-btn').classList.add('hidden');
-    $('mfa-disable-btn').classList.remove('hidden');
-    $('mfa-disable-btn').dataset.factorId = verified.id;
-  } else {
-    $('mfa-status-text').textContent = '2FA отключена';
-    $('mfa-enroll-btn').classList.remove('hidden');
-    $('mfa-disable-btn').classList.add('hidden');
+applyTheme();
+sb.auth.getSession().then(async ({ data: { session } }) => {
+  if (session?.user) {
+    await onSignedIn(session.user);
   }
-  $('mfa-qr-box').classList.add('hidden');
-}
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-function bindUI() {
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && state.user) pingOnlineStatus();
-  });
-
-  $('tab-login').onclick = () => {
-    $('tab-login').classList.add('active');
-    $('tab-register').classList.remove('active');
-    $('login-form').classList.remove('hidden');
-    $('register-form').classList.add('hidden');
-    setAuthStatus('');
-  };
-  $('tab-register').onclick = () => {
-    $('tab-register').classList.add('active');
-    $('tab-login').classList.remove('active');
-    $('register-form').classList.remove('hidden');
-    $('login-form').classList.add('hidden');
-    setAuthStatus('');
-  };
-
-  $('login-form').onsubmit = async (e) => {
-    e.preventDefault();
-    const btn = $('login-submit-btn');
-    btn.disabled = true;
-    setAuthStatus('⏳ Входим в аккаунт...');
-    const { data, error } = await sb.auth.signInWithPassword({
-      email: $('login-email').value.trim(),
-      password: $('login-password').value
-    });
-    btn.disabled = false;
-    if (error) return setAuthStatus('❌ ' + error.message, 'error');
-
-    const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
-      setAuthStatus('🔐 Введите код двухфакторной защиты');
-      $('mfa-login-box').classList.remove('hidden');
-      return;
-    }
-    state.user = data.user;
-    setAuthStatus('✅ Успешный вход!', 'success');
-    await enterApp();
-  };
-
-  $('mfa-login-verify-btn').onclick = async () => {
-    const { data: factors } = await sb.auth.mfa.listFactors();
-    const totp = factors?.totp?.[0];
-    if (!totp) return;
-    const { error } = await sb.auth.mfa.challengeAndVerify({
-      factorId: totp.id,
-      code: $('mfa-login-code').value.trim()
-    });
-    if (error) return setAuthStatus('❌ Неверный код 2FA', 'error');
-    const { data: { user } } = await sb.auth.getUser();
-    state.user = user;
-    $('mfa-login-box').classList.add('hidden');
-    await enterApp();
-  };
-
-  $('register-form').onsubmit = async (e) => {
-    e.preventDefault();
-    const btn = $('reg-submit-btn');
-    const username = $('reg-username').value.trim().replace(/^@/, '');
-    if (username.length < 3) return setAuthStatus('❌ Минимум 3 символа для @username', 'error');
-
-    btn.disabled = true;
-    setAuthStatus('⏳ Создаём аккаунт...');
-    const { data, error } = await sb.auth.signUp({
-      email: $('reg-email').value.trim(),
-      password: $('reg-password').value,
-      options: { data: { username } }
-    });
-    btn.disabled = false;
-    if (error) return setAuthStatus('❌ ' + error.message, 'error');
-
-    if (data.session) {
-      state.user = data.user;
-      setAuthStatus('✅ Аккаунт создан!', 'success');
-      await enterApp();
-    } else {
-      setAuthStatus('✅ Аккаунт создан! Подтвердите email и войдите.', 'success');
-    }
-  };
-
-  $('web3-login-btn').onclick = async () => {
-    if (!window.ethereum) return setAuthStatus('❌ Установите MetaMask или другой Web3-кошелёк', 'error');
-    setAuthStatus('⏳ Подключаем Web3-кошелёк...');
-    const { data, error } = await sb.auth.signInWithWeb3({ chain: 'ethereum', statement: 'Вход в Trebs Chat' });
-    if (error) return setAuthStatus('❌ ' + error.message, 'error');
-    state.user = data.user;
-    await enterApp();
-  };
-
-  $('save-username-btn').onclick = async () => {
-    const username = $('setup-username-input').value.trim().replace(/^@/, '');
-    if (username.length < 3) return alert('Минимум 3 символа');
-    const prof = {
-      id: state.user.id,
-      username,
-      display_name: username,
-      avatar_emoji: pickRandom(RANDOM_EMOJIS),
-      avatar_color: pickRandom(RANDOM_COLORS),
-      banner_color: '#7c3aed',
-      coins: 0,
-      mile_coins: 0,
-      last_seen: new Date().toISOString()
-    };
-    const { error } = await sb.from('profiles').insert(prof);
-    if (error) return alert('Ошибка: ' + error.message);
-    state.profile = prof;
-    $('username-modal').classList.add('hidden');
-    await enterApp();
-  };
-
-  $('chat-search').oninput = renderChatList;
-  document.querySelectorAll('#filter-pills .pill').forEach((pill) => {
-    pill.onclick = () => {
-      document.querySelectorAll('#filter-pills .pill').forEach((p) => p.classList.remove('active'));
-      pill.classList.add('active');
-      state.activeFilter = pill.dataset.filter;
-      renderChatList();
-    };
-  });
-
-  $('delete-chat-btn').onclick = deleteActiveChat;
-
-  $('send-btn').onclick = sendTextMessage;
-  $('message-input').onkeydown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      sendTextMessage();
-    }
-  };
-  $('attach-file-btn').onclick = () => $('chat-file-input').click();
-  $('chat-file-input').onchange = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    await uploadAndSendFile(file, file.name, file.type, 'file');
-  };
-
-  $('voice-record-btn').onclick = startVoiceRecording;
-  $('voice-cancel-btn').onclick = () => stopActiveRecording(true);
-  $('voice-send-btn').onclick = () => stopActiveRecording(false);
-
-  $('circle-record-btn').onclick = startCircleRecording;
-  $('circle-cancel-btn').onclick = () => stopActiveRecording(true);
-  $('circle-send-btn').onclick = () => stopActiveRecording(false);
-
-  $('my-profile-trigger').onclick = openProfileModal;
-  $('close-profile-modal').onclick = () => $('profile-modal').classList.add('hidden');
-  $('save-profile-btn').onclick = saveProfile;
-  $('profile-username-badge').onclick = () => {
-    navigator.clipboard?.writeText(`@${state.profile.username}`);
-    alert('Юзернейм скопирован!');
-  };
-  document.querySelectorAll('#banner-color-picker .color-dot').forEach((dot) => {
-    dot.onclick = () => {
-      state.selectedBannerColor = dot.dataset.color;
-      state.pendingBannerUrl = null;
-      document.querySelectorAll('#banner-color-picker .color-dot').forEach((d) => d.classList.remove('active'));
-      dot.classList.add('active');
-      updateBannerPreview($('profile-banner-preview'), state.selectedBannerColor, null);
-    };
-  });
-  $('banner-file-input').onchange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    state.pendingBannerUrl = await compressImage(file, 480, 180);
-    updateBannerPreview($('profile-banner-preview'), state.selectedBannerColor, state.pendingBannerUrl);
-  };
-  $('avatar-file-input').onchange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    state.pendingAvatarUrl = await compressImage(file, 160, 160);
-    renderAvatarEl($('profile-avatar-preview'), { ...state.profile, avatar_url: state.pendingAvatarUrl });
-  };
-
-  $('chat-header-info').onclick = () => {
-    const partner = getDmPartner(state.activeRoom);
-    if (partner) openUserInfoModal(partner.id);
-  };
-  $('close-user-info-modal').onclick = () => $('user-info-modal').classList.add('hidden');
-
-  $('open-settings-btn').onclick = () => {
-    refreshMfaUI();
-    $('settings-modal').classList.remove('hidden');
-  };
-  $('close-settings-modal').onclick = () => $('settings-modal').classList.add('hidden');
-  document.querySelectorAll('.theme-chip').forEach((btn) => {
-    btn.onclick = () => applyTheme(btn.dataset.theme);
-  });
-  $('change-email-btn').onclick = async () => {
-    const email = $('new-email-input').value.trim();
-    if (!email) return;
-    const { error } = await sb.auth.updateUser({ email });
-    alert(error ? error.message : 'Письмо для подтверждения новой почты отправлено!');
-  };
-  $('mfa-enroll-btn').onclick = async () => {
-    const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp' });
-    if (error) return alert(error.message);
-    $('mfa-qr-img').src = data.totp.qr_code;
-    $('mfa-secret-text').textContent = data.totp.secret;
-    $('mfa-verify-btn').dataset.factorId = data.id;
-    $('mfa-qr-box').classList.remove('hidden');
-  };
-  $('mfa-verify-btn').onclick = async () => {
-    const factorId = $('mfa-verify-btn').dataset.factorId;
-    const { error } = await sb.auth.mfa.challengeAndVerify({
-      factorId,
-      code: $('mfa-verify-code').value.trim()
-    });
-    if (error) return alert(error.message);
-    await refreshMfaUI();
-
-    const { data: newMile } = await sb.rpc('claim_mfa_reward');
-    if (newMile !== null && newMile !== undefined) {
-      if (state.profile) {
-        state.profile.mile_coins = newMile;
-        updateMyProfileUI();
-      }
-      alert('2FA подключена! Вы получили +100 MILE Coin 🎉');
-    }
-  };
-  $('mfa-disable-btn').onclick = async () => {
-    const factorId = $('mfa-disable-btn').dataset.factorId;
-    await sb.auth.mfa.unenroll({ factorId });
-    await refreshMfaUI();
-  };
-  $('logout-btn').onclick = async () => {
-    await sb.auth.signOut();
-    location.reload();
-  };
-
-  $('new-chat-btn').onclick = () => $('new-chat-modal').classList.remove('hidden');
-  $('close-new-chat-modal').onclick = () => $('new-chat-modal').classList.add('hidden');
-
-  $('add-contact-btn').onclick = async () => {
-    const uname = $('add-contact-input').value.trim().replace(/^@/, '').toLowerCase();
-    const target = Object.values(state.profilesById).find((p) => p.username.toLowerCase() === uname);
-    if (!target) return alert('Пользователь не найден');
-    await sb.from('contacts').upsert({ user_id: state.user.id, contact_id: target.id });
-    await loadContacts();
-    renderChatList();
-    $('new-chat-modal').classList.add('hidden');
-  };
-
-  $('create-group-btn').onclick = async () => {
-    const name = $('new-group-name').value.trim();
-    if (!name) return;
-    const { data: room } = await sb.from('rooms').insert({
-      name, is_group: true, is_channel: false, created_by: state.user.id
-    }).select().single();
-    await loadRooms();
-    if (room) await selectRoom(room);
-    $('new-chat-modal').classList.add('hidden');
-  };
-
-  $('create-channel-btn').onclick = async () => {
-    const name = $('new-channel-name').value.trim();
-    if (!name) return;
-    const { data: room } = await sb.from('rooms').insert({
-      name,
-      description: $('new-channel-desc').value.trim(),
-      is_group: false,
-      is_channel: true,
-      created_by: state.user.id
-    }).select().single();
-    await loadRooms();
-    if (room) await selectRoom(room);
-    $('new-chat-modal').classList.add('hidden');
-  };
-
-  $('open-transfer-btn').onclick = () => {
-    const partner = getDmPartner(state.activeRoom);
-    $('transfer-to-input').value = partner ? `@${partner.username}` : '';
-    $('transfer-modal').classList.remove('hidden');
-  };
-  $('close-transfer-modal').onclick = () => $('transfer-modal').classList.add('hidden');
-  $('confirm-transfer-btn').onclick = async () => {
-    const recipient = $('transfer-to-input').value.trim().replace(/^@/, '');
-    const amount = Number($('transfer-amount-input').value);
-    if (!recipient || !amount || amount <= 0) return alert('Укажите получателя и сумму');
-    const { error } = await sb.rpc('transfer_coins', { recipient_username: recipient, amount });
-    if (error) return alert('Ошибка перевода: ' + error.message);
-    await loadProfiles();
-    $('transfer-modal').classList.add('hidden');
-    if (state.activeRoom) {
-      await sb.from('messages').insert({
-        room_id: state.activeRoom.id,
-        user_id: state.user.id,
-        username: state.profile.username,
-        content: `💸 @${state.profile.username} перевёл(а) ${amount.toFixed(2)} TREB Coin → @${recipient}`,
-        msg_type: 'system'
-      });
-      await syncLatestMessages();
-    }
-  };
-
-  $('open-exchange-btn').onclick = () => {
-    $('exchange-mile-available').textContent = Number(state.profile?.mile_coins || 0).toFixed(2);
-    $('exchange-modal').classList.remove('hidden');
-  };
-  $('close-exchange-modal').onclick = () => $('exchange-modal').classList.add('hidden');
-  $('exchange-mile-input').oninput = () => {
-    const val = Number($('exchange-mile-input').value || 0);
-    $('exchange-treb-preview').textContent = (val / MILE_TO_TREB_RATE).toFixed(4);
-  };
-  $('confirm-exchange-btn').onclick = async () => {
-    const mile = Number($('exchange-mile-input').value);
-    if (mile < 0.25) return alert('Минимум 0.25 MILE Coin');
-    const { error } = await sb.rpc('exchange_mile_to_treb', { mile_amount: mile });
-    if (error) return alert('Ошибка обмена: ' + error.message);
-    await loadProfiles();
-    $('exchange-modal').classList.add('hidden');
-  };
-
-  $('notif-toggle-btn').onclick = async () => {
-    if (!state.notificationsEnabled && 'Notification' in window) {
-      await Notification.requestPermission();
-    }
-    state.notificationsEnabled = !state.notificationsEnabled;
-    localStorage.setItem('trebs_notif', state.notificationsEnabled ? '1' : '0');
-    updateNotifButtonUI();
-  };
-  $('wallet-connect-btn').onclick = async () => {
-    if (!window.ethereum) return alert('Web3-кошелёк не найден');
-    const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
-    if (accounts?.[0]) {
-      await sb.from('profiles').update({ wallet_address: accounts[0] }).eq('id', state.user.id);
-      state.profile.wallet_address = accounts[0];
-      updateMyProfileUI();
-      alert(`Кошелёк подключён: ${accounts[0].slice(0, 6)}...${accounts[0].slice(-4)}`);
-    }
-  };
-
-  $('audio-call-btn').onclick = () => startCall(false);
-  $('video-call-btn').onclick = () => startCall(true);
-  $('accept-call-btn').onclick = acceptIncomingCall;
-  $('reject-call-btn').onclick = () => {
-    $('incoming-call-banner').classList.add('hidden');
-    if (state.callPeerId) sendSignal(state.callPeerId, { type: 'hangup' });
-  };
-  $('end-call-btn').onclick = () => endCall(true);
-  $('minimize-call-btn').onclick = () => {
-    const modal = $('call-modal');
-    const isMin = modal.classList.toggle('minimized-mode');
-    $('minimize-call-btn').textContent = isMin ? '⤢' : '🗕';
-  };
-  $('toggle-mic-btn').onclick = () => {
-    state.micMuted = !state.micMuted;
-    state.localStream?.getAudioTracks().forEach((t) => { t.enabled = !state.micMuted; });
-    $('toggle-mic-btn').textContent = state.micMuted ? '🔇 Вкл микрофон' : '🎤 Микрофон';
-  };
-  $('toggle-cam-btn').onclick = () => {
-    state.camMuted = !state.camMuted;
-    state.localStream?.getVideoTracks().forEach((t) => { t.enabled = !state.camMuted; });
-    $('toggle-cam-btn').textContent = state.camMuted ? '📷 Вкл камеру' : '📹 Камера';
-  };
-  $('toggle-screen-btn').onclick = async () => {
-    if (!state.pc) return;
-    const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-    const screenTrack = screenStream.getVideoTracks()[0];
-    const sender = state.pc.getSenders().find((s) => s.track?.kind === 'video');
-    if (sender) await sender.replaceTrack(screenTrack);
-  };
-  $('remote-volume').oninput = (e) => {
-    $('remote-video').volume = Number(e.target.value);
-  };
-  $('ns-toggle-btn').onclick = async () => {
-    state.nsEnabled = !state.nsEnabled;
-    $('ns-toggle-btn').textContent = `Шумоподавление: ${state.nsEnabled ? 'ВКЛ' : 'ВЫКЛ'}`;
-    const track = state.localStream?.getAudioTracks()?.[0];
-    if (track?.applyConstraints) {
-      await track.applyConstraints({ noiseSuppression: state.nsEnabled }).catch(() => {});
-    }
-  };
-  $('mic-select').onchange = async (e) => {
-    if (!state.pc) return;
-    const newStream = await navigator.mediaDevices.getUserMedia({
-      audio: { deviceId: { exact: e.target.value }, echoCancellation: true, autoGainControl: true, noiseSuppression: state.nsEnabled }
-    });
-    const newTrack = newStream.getAudioTracks()[0];
-    const sender = state.pc.getSenders().find((s) => s.track?.kind === 'audio');
-    if (sender) await sender.replaceTrack(newTrack);
-  };
-
-  $('close-lightbox-modal').onclick = () => $('lightbox-modal').classList.add('hidden');
-}
-
-document.addEventListener('DOMContentLoaded', init);
+});
