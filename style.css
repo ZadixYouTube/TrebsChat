@@ -513,10 +513,11 @@ html[data-theme="light"] .chat-main {
 .modal-card-lg { max-width: 560px; }
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .modal-close {
-  background: none; border: none; color: var(--muted); cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center; padding: 4px;
+  width: 32px; height: 32px; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--border); color: var(--text);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
 }
-.modal-close:hover { color: var(--text); }
+.modal-close:hover { background: var(--surface-2); }
 .modal-sep { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
 
 .banner-preview {
@@ -575,9 +576,8 @@ html[data-theme="light"] .chat-main {
 .theme-chip {
   padding: 10px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--surface); color: var(--text); cursor: pointer; font-weight: 600; font-size: 13px;
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
 }
-.theme-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
 .theme-chip.active { border-color: var(--accent); background: var(--accent-soft); }
 
 .mfa-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 13px; display: flex; flex-direction: column; gap: 10px; }
