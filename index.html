@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Trebs Chat</title>
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
   <div id="app">
-    <div id="auth-screen" class="card">
+    <div id="auth-screen" class="card hidden">
       <div class="brand" style="justify-content:center; margin-bottom:4px;">
         <span class="brandmark">⚡</span><b>Trebs Chat</b>
       </div>
@@ -22,6 +22,7 @@
         <button id="signup-btn" class="secondary">Регистрация</button>
       </div>
       <button id="web3-auth-btn" class="full-btn secondary">🦊 Войти / Регистрация через кошелёк</button>
+      <p id="auth-status" class="auth-status"></p>
       <p id="auth-error" class="error"></p>
     </div>
 
@@ -123,49 +124,67 @@
     </main>
 
     <div id="profile-modal" class="modal hidden" style="overflow-y:auto;">
-      <div class="modal-card" style="max-height:92dvh; overflow-y:auto;">
-        <div class="modal-header">
-          <h3>Мой профиль</h3>
-          <button id="close-profile-modal" class="iconbtn">✕</button>
+      <div class="modal-card tg-profile-card" style="max-height:92dvh; overflow-y:auto;">
+        <div class="tg-banner" id="preview-banner">
+          <button id="close-profile-modal" class="iconbtn tg-close-btn">✕</button>
         </div>
-        <div class="avatar-preview-wrap">
-          <div class="avatar large" id="preview-avatar">😎</div>
-        </div>
-        <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
-          <span class="badge" id="profile-handle-badge" style="cursor:pointer;" title="Нажми, чтобы скопировать">@user</span>
-          <label class="mini-btn secondary" style="cursor:pointer; display:inline-flex; align-items:center;">
-            📷 Загрузить фото
-            <input type="file" id="avatar-file-input" accept="image/*" class="hidden" />
-          </label>
-          <button type="button" id="reset-avatar-photo-btn" class="mini-btn secondary hidden">✕ Убрать фото</button>
+        <div class="tg-avatar-overlap">
+          <div class="avatar large tg-avatar-ring" id="preview-avatar">😎</div>
         </div>
 
-        <label>Отображаемое имя</label>
-        <input type="text" id="edit-display-name" placeholder="Например, Александр" maxlength="30" />
-        <label>О себе / статус</label>
-        <input type="text" id="edit-bio" placeholder="Чем занимаешься или статус..." maxlength="80" />
-        <label>Эмодзи аватара (если без фото)</label>
-        <div class="emoji-picker" id="emoji-picker">
-          <button type="button" class="emoji-opt">😎</button>
-          <button type="button" class="emoji-opt">🦊</button>
-          <button type="button" class="emoji-opt">🚀</button>
-          <button type="button" class="emoji-opt">👾</button>
-          <button type="button" class="emoji-opt">💎</button>
-          <button type="button" class="emoji-opt">🔥</button>
-          <button type="button" class="emoji-opt">🐱</button>
-          <button type="button" class="emoji-opt">⚡</button>
+        <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; padding: 0 16px;">
+          <span class="badge" id="profile-handle-badge" style="cursor:pointer;" title="Нажми, чтобы скопировать">@user</span>
+          <label class="mini-btn secondary" style="cursor:pointer; display:inline-flex; align-items:center;">
+            📷 Аватар
+            <input type="file" id="avatar-file-input" accept="image/*" class="hidden" />
+          </label>
+          <button type="button" id="reset-avatar-photo-btn" class="mini-btn secondary hidden">✕ Фото</button>
+          <label class="mini-btn secondary" style="cursor:pointer; display:inline-flex; align-items:center;">
+            🖼️ Баннер
+            <input type="file" id="banner-file-input" accept="image/*" class="hidden" />
+          </label>
+          <button type="button" id="reset-banner-photo-btn" class="mini-btn secondary hidden">✕ Баннер</button>
         </div>
-        <label>Цвет фона аватара</label>
-        <div class="color-picker" id="color-picker">
-          <button type="button" class="color-opt" data-color="#4e91df" style="background:#4e91df"></button>
-          <button type="button" class="color-opt" data-color="#8b5cf6" style="background:#8b5cf6"></button>
-          <button type="button" class="color-opt" data-color="#22c55e" style="background:#22c55e"></button>
-          <button type="button" class="color-opt" data-color="#f59e0b" style="background:#f59e0b"></button>
-          <button type="button" class="color-opt" data-color="#ef4444" style="background:#ef4444"></button>
-          <button type="button" class="color-opt" data-color="#ec4899" style="background:#ec4899"></button>
-          <button type="button" class="color-opt" data-color="#06b6d4" style="background:#06b6d4"></button>
+
+        <div class="tg-card-body">
+          <label>Цвет баннера</label>
+          <div class="color-picker" id="banner-color-picker">
+            <button type="button" class="color-opt banner-color-opt" data-color="#8b5cf6" style="background:#8b5cf6"></button>
+            <button type="button" class="color-opt banner-color-opt" data-color="#3b82f6" style="background:#3b82f6"></button>
+            <button type="button" class="color-opt banner-color-opt" data-color="#ef4444" style="background:#ef4444"></button>
+            <button type="button" class="color-opt banner-color-opt" data-color="#10b981" style="background:#10b981"></button>
+            <button type="button" class="color-opt banner-color-opt" data-color="#f59e0b" style="background:#f59e0b"></button>
+            <button type="button" class="color-opt banner-color-opt" data-color="#ec4899" style="background:#ec4899"></button>
+            <button type="button" class="color-opt banner-color-opt" data-color="#0f172a" style="background:#0f172a"></button>
+          </div>
+
+          <label>Отображаемое имя</label>
+          <input type="text" id="edit-display-name" placeholder="Например, Александр" maxlength="30" />
+          <label>О себе / статус</label>
+          <input type="text" id="edit-bio" placeholder="Чем занимаешься или статус..." maxlength="80" />
+          <label>Эмодзи аватара (если без фото)</label>
+          <div class="emoji-picker" id="emoji-picker">
+            <button type="button" class="emoji-opt">😎</button>
+            <button type="button" class="emoji-opt">🦊</button>
+            <button type="button" class="emoji-opt">🚀</button>
+            <button type="button" class="emoji-opt">👾</button>
+            <button type="button" class="emoji-opt">💎</button>
+            <button type="button" class="emoji-opt">🔥</button>
+            <button type="button" class="emoji-opt">🐱</button>
+            <button type="button" class="emoji-opt">⚡</button>
+          </div>
+          <label>Цвет фона аватара</label>
+          <div class="color-picker" id="color-picker">
+            <button type="button" class="color-opt" data-color="#4e91df" style="background:#4e91df"></button>
+            <button type="button" class="color-opt" data-color="#8b5cf6" style="background:#8b5cf6"></button>
+            <button type="button" class="color-opt" data-color="#22c55e" style="background:#22c55e"></button>
+            <button type="button" class="color-opt" data-color="#f59e0b" style="background:#f59e0b"></button>
+            <button type="button" class="color-opt" data-color="#ef4444" style="background:#ef4444"></button>
+            <button type="button" class="color-opt" data-color="#ec4899" style="background:#ec4899"></button>
+            <button type="button" class="color-opt" data-color="#06b6d4" style="background:#06b6d4"></button>
+          </div>
+          <button id="save-profile-btn" class="full-btn" style="margin-top:4px;">Сохранить профиль</button>
         </div>
-        <button id="save-profile-btn" class="full-btn">Сохранить профиль</button>
       </div>
     </div>
 
@@ -226,22 +245,23 @@
     </div>
 
     <div id="view-profile-modal" class="modal hidden">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>Профиль</h3>
-          <button id="close-view-modal" class="iconbtn">✕</button>
+      <div class="modal-card tg-profile-card">
+        <div class="tg-banner" id="view-banner">
+          <button id="close-view-modal" class="iconbtn tg-close-btn">✕</button>
         </div>
-        <div class="avatar-preview-wrap">
-          <div class="avatar large" id="view-avatar">😎</div>
+        <div class="tg-avatar-overlap">
+          <div class="avatar large tg-avatar-ring" id="view-avatar">😎</div>
         </div>
-        <h2 id="view-display-name" class="center-text"></h2>
-        <p id="view-username" class="center-text subtitle"></p>
-        <p id="view-bio" class="view-bio"></p>
-        <div id="view-wallet" class="view-wallet"></div>
-        <div id="view-actions" class="view-actions">
-          <button id="view-dm-btn" class="full-btn">💬 Написать лично</button>
-          <button id="view-contact-btn" class="full-btn secondary">➕ Добавить в контакты</button>
-          <button id="view-send-coins-btn" class="full-btn secondary">💸 Перевести монеты</button>
+        <div class="tg-card-body">
+          <h2 id="view-display-name" class="center-text"></h2>
+          <p id="view-username" class="center-text subtitle"></p>
+          <p id="view-bio" class="view-bio"></p>
+          <div id="view-wallet" class="view-wallet"></div>
+          <div id="view-actions" class="view-actions">
+            <button id="view-dm-btn" class="full-btn">💬 Написать лично</button>
+            <button id="view-contact-btn" class="full-btn secondary">➕ Добавить в контакты</button>
+            <button id="view-send-coins-btn" class="full-btn secondary">💸 Перевести монеты</button>
+          </div>
         </div>
       </div>
     </div>
@@ -305,19 +325,20 @@
     </div>
 
     <div id="call-modal" class="modal hidden">
-      <div class="call-card">
+      <div class="call-card" id="call-card">
         <div class="call-top">
           <div>
             <strong id="call-peer-name">Собеседник</strong>
             <div class="subtitle" id="call-status">Соединение...</div>
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">
+          <div style="display:flex; gap:6px; align-items:center;">
             <span class="badge" id="call-earned-miles">⚡ +0,00 MILE</span>
             <span class="badge" id="call-timer">00:00</span>
+            <button id="minimize-call-btn" class="iconbtn" type="button" title="Свернуть звонок">🗕</button>
           </div>
         </div>
 
-        <div class="video-stage">
+        <div class="video-stage" id="call-video-stage">
           <video id="remote-video" autoplay playsinline></video>
           <video id="local-video" autoplay playsinline muted></video>
           <div id="audio-only-placeholder" class="audio-placeholder">
@@ -325,7 +346,7 @@
           </div>
         </div>
 
-        <div class="audio-settings-bar">
+        <div class="audio-settings-bar" id="call-audio-bar">
           <select id="mic-select" title="Выбор микрофона"></select>
           <button id="toggle-ns-btn" class="mini-btn secondary" type="button">🔇 Шумодав: ВКЛ</button>
           <div class="vol-wrap">
@@ -344,6 +365,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

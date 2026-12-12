@@ -6,6 +6,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const authScreen = document.getElementById('auth-screen');
 const chatScreen = document.getElementById('chat-screen');
 const authError = document.getElementById('auth-error');
+const authStatus = document.getElementById('auth-status');
 const messagesBox = document.getElementById('messages');
 const sidebar = document.getElementById('sidebar');
 
@@ -25,6 +26,7 @@ const topbarAvatar = document.getElementById('topbar-avatar');
 const profileModal = document.getElementById('profile-modal');
 const settingsModal = document.getElementById('settings-modal');
 const previewAvatar = document.getElementById('preview-avatar');
+const previewBanner = document.getElementById('preview-banner');
 const editDisplayName = document.getElementById('edit-display-name');
 const editBio = document.getElementById('edit-bio');
 
@@ -57,6 +59,8 @@ let activeRoomId = null;
 let selectedEmoji = '😎';
 let selectedColor = '#4e91df';
 let selectedAvatarUrl = null;
+let selectedBannerColor = '#8b5cf6';
+let selectedBannerUrl = null;
 let viewedProfile = null;
 let searchFilter = '';
 let activeFilter = 'all';
@@ -68,8 +72,11 @@ let pendingWalletAddress = null;
 let unreadCounts = {};
 let totalUnread = 0;
 let currentMessages = [];
+let lastMessageIso = null;
 let realtimeStarted = false;
 let initialHtmlSignature = null;
+let isSyncing = false;
+let isCallMinimized = false;
 
 let callChannel = null;
 let peerConnection = null;
@@ -114,21 +121,30 @@ function setAvatarElement(el, photoUrl, emoji, color) {
   }
 }
 
-function compressAvatarFile(file) {
+function applyBannerStyle(el, bannerUrl, bannerColor) {
+  if (bannerUrl) {
+    el.style.backgroundImage = 'url(' + bannerUrl + ')';
+    el.style.backgroundColor = bannerColor || '#8b5cf6';
+  } else {
+    const c = bannerColor || '#8b5cf6';
+    el.style.backgroundImage = 'linear-gradient(135deg, ' + c + ', #1e1b4b)';
+  }
+}
+
+function compressImageFile(file, targetW, targetH) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (ev) => {
       const img = new Image();
       img.onload = () => {
-        const size = 160;
         const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
+        canvas.width = targetW;
+        canvas.height = targetH;
         const ctx = canvas.getContext('2d');
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const scale = Math.max(targetW / img.width, targetH / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.drawImage(img, (targetW - w) / 2, (targetH - h) / 2, w, h);
         resolve(canvas.toDataURL('image/jpeg', 0.82));
       };
       img.onerror = reject;
@@ -153,12 +169,12 @@ function applyTheme(theme) {
 }
 
 applyTheme(localStorage.getItem('trebs_theme') || 'purple');
-
 document.querySelectorAll('.theme-opt').forEach((btn) => {
   btn.onclick = () => applyTheme(btn.getAttribute('data-theme'));
 });
 
 function boostOpusSdp(sdp) {
+  if (sdp.includes('maxaveragebitrate')) return sdp;
   return sdp.replace(
     /a=fmtp:111 (.*)/g,
     'a=fmtp:111 $1;maxaveragebitrate=96000;useinbandfec=1'
@@ -210,18 +226,17 @@ enableNotifBtn.onclick = async () => {
   }
   const perm = await Notification.requestPermission();
   updateNotifButton();
-  if (perm === 'granted') {
-    playBeep(880, 150);
-  }
+  if (perm === 'granted') playBeep(880, 150);
 };
 
 async function checkSiteUpdate() {
+  if (peerConnection || document.hidden) return;
   try {
     const res = await fetch(window.location.pathname + '?check=' + Date.now(), { cache: 'no-store' });
     const text = await res.text();
     if (!initialHtmlSignature) {
       initialHtmlSignature = text.length;
-    } else if (text.length !== initialHtmlSignature && !peerConnection) {
+    } else if (text.length !== initialHtmlSignature) {
       location.reload();
     }
   } catch (e) {}
@@ -267,12 +282,10 @@ async function addContactByHandle(rawHandle) {
     alert('Пользователь @' + clean + ' не найден');
     return;
   }
-
   if (target.id === currentUser.id) {
     alert('Нельзя добавить самого себя в контакты');
     return;
   }
-
   if (myContactIds.includes(target.id)) {
     alert('@' + target.username + ' уже в твоих контактах');
     return;
@@ -282,12 +295,10 @@ async function addContactByHandle(rawHandle) {
     user_id: currentUser.id,
     contact_id: target.id
   });
-
   if (insErr) {
     alert('Ошибка добавления: ' + insErr.message);
     return;
   }
-
   await loadMyContacts();
 }
 
@@ -299,25 +310,35 @@ document.getElementById('add-contact-btn').onclick = async () => {
 };
 
 async function loadMyContacts() {
-  const { data } = await sb
-    .from('contacts')
-    .select('contact_id')
-    .eq('user_id', currentUser.id);
-
+  const { data } = await sb.from('contacts').select('contact_id').eq('user_id', currentUser.id);
   myContactIds = (data || []).map((c) => c.contact_id);
   renderContacts();
+}
+
+function setAuthLoading(isLoading, statusText) {
+  authStatus.textContent = statusText || '';
+  document.getElementById('login-btn').disabled = isLoading;
+  document.getElementById('signup-btn').disabled = isLoading;
+  document.getElementById('web3-auth-btn').disabled = isLoading;
 }
 
 document.getElementById('login-btn').onclick = async () => {
   authError.textContent = '';
   const email = document.getElementById('email').value.trim();
   const password = document.getElementById('password').value;
+  if (!email || !password) {
+    authError.textContent = 'Введи Email и пароль';
+    return;
+  }
 
+  setAuthLoading(true, '⏳ Входим в аккаунт...');
   const { error } = await sb.auth.signInWithPassword({ email, password });
   if (error) {
+    setAuthLoading(false, '');
     authError.textContent = error.message;
     return;
   }
+  setAuthLoading(false, '✅ Успешный вход!');
   await checkMfaAndEnter();
 };
 
@@ -327,13 +348,15 @@ document.getElementById('signup-btn').onclick = async () => {
   const password = document.getElementById('password').value;
   const username = document.getElementById('username').value.trim();
 
-  if (!username) {
-    authError.textContent = 'Придумай ник для регистрации';
+  if (!email || !password || !username) {
+    authError.textContent = 'Заполни Email, пароль и ник для регистрации';
     return;
   }
 
+  setAuthLoading(true, '⏳ Создаём аккаунт...');
   const { data, error } = await sb.auth.signUp({ email, password });
   if (error) {
+    setAuthLoading(false, '');
     authError.textContent = error.message;
     return;
   }
@@ -346,9 +369,15 @@ document.getElementById('signup-btn').onclick = async () => {
       coins: 0
     });
     if (profileError) {
+      setAuthLoading(false, '');
       authError.textContent = profileError.message;
       return;
     }
+    if (!data.session) {
+      setAuthLoading(false, '✅ Аккаунт создан! Подтверди почту по ссылке из письма.');
+      return;
+    }
+    setAuthLoading(false, '✅ Аккаунт создан! Открываем чат...');
     await initChat();
   }
 };
@@ -360,12 +389,14 @@ document.getElementById('web3-auth-btn').onclick = async () => {
     return;
   }
 
+  setAuthLoading(true, '⏳ Подпиши запрос в кошельке...');
   const { data, error } = await sb.auth.signInWithWeb3({
     chain: 'ethereum',
     statement: 'Вход и регистрация в Trebs Chat'
   });
 
   if (error) {
+    setAuthLoading(false, '');
     authError.textContent = error.message;
     return;
   }
@@ -373,6 +404,7 @@ document.getElementById('web3-auth-btn').onclick = async () => {
   if (data && data.user) {
     const accounts = await window.ethereum.request({ method: 'eth_accounts' });
     pendingWalletAddress = accounts[0] || null;
+    setAuthLoading(false, '✅ Кошелёк подтверждён!');
     await checkMfaAndEnter();
   }
 };
@@ -441,6 +473,12 @@ document.getElementById('close-sidebar-btn').onclick = () => sidebar.classList.r
 
 document.getElementById('toggle-transfer-btn').onclick = () => {
   document.getElementById('transfer-bar').classList.toggle('hidden');
+};
+
+document.getElementById('minimize-call-btn').onclick = () => {
+  isCallMinimized = !isCallMinimized;
+  callModal.classList.toggle('minimized-mode', isCallMinimized);
+  document.getElementById('minimize-call-btn').textContent = isCallMinimized ? '⤢' : '🗕';
 };
 
 document.getElementById('audio-call-btn').onclick = () => startCall(false);
@@ -574,17 +612,32 @@ async function setupMedia(withVideo) {
       audio: getAudioConstraints(),
       video: withVideo
     });
-
-    await loadMicDevices();
-    isMicOn = true;
     isCamOn = withVideo;
-    localVideo.srcObject = localStream;
-    localVideo.classList.toggle('hidden', !withVideo);
-    updateCallButtons();
   } catch (err) {
-    alert('Не удалось получить доступ к микрофону/камере: ' + err.message);
-    localStream = null;
+    if (withVideo) {
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: getAudioConstraints(),
+          video: false
+        });
+        isCamOn = false;
+      } catch (e2) {
+        alert('Не удалось получить доступ к микрофону: ' + e2.message);
+        localStream = null;
+        return;
+      }
+    } else {
+      alert('Не удалось получить доступ к микрофону: ' + err.message);
+      localStream = null;
+      return;
+    }
   }
+
+  await loadMicDevices();
+  isMicOn = true;
+  localVideo.srcObject = localStream;
+  localVideo.classList.toggle('hidden', !isCamOn);
+  updateCallButtons();
 }
 
 document.getElementById('mic-gain').oninput = (e) => {
@@ -608,6 +661,17 @@ function createPeerConnection() {
   peerConnection.ontrack = (event) => {
     remoteStream.addTrack(event.track);
     remoteVideo.srcObject = remoteStream;
+    remoteVideo.play().catch(() => {});
+  };
+
+  peerConnection.onconnectionstatechange = () => {
+    if (!peerConnection) return;
+    if (peerConnection.connectionState === 'disconnected') {
+      peerConnection.restartIce();
+    } else if (peerConnection.connectionState === 'failed') {
+      document.getElementById('call-status').textContent = 'Переподключение...';
+      peerConnection.restartIce();
+    }
   };
 
   peerConnection.onicecandidate = (event) => {
@@ -645,6 +709,10 @@ function sendVideoState(active) {
 }
 
 function openCallModal(peer, statusText) {
+  isCallMinimized = false;
+  callModal.classList.remove('minimized-mode');
+  document.getElementById('minimize-call-btn').textContent = '🗕';
+
   document.getElementById('call-peer-name').textContent = peer.display_name || peer.username;
   document.getElementById('call-status').textContent = statusText;
   const av = document.getElementById('call-peer-avatar');
@@ -663,7 +731,7 @@ function startCallTimer() {
   stopCallTimer();
   callStartTime = Date.now();
   lastRewardedMinute = 0;
-  document.getElementById('call-status').textContent = 'В разговоре (+0,05 MILE/мин)';
+  document.getElementById('call-status').textContent = 'В разговоре (+0,12 MILE/мин)';
   callTimerInterval = setInterval(async () => {
     const elapsed = Math.floor((Date.now() - callStartTime) / 1000);
     const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
@@ -675,7 +743,7 @@ function startCallTimer() {
       lastRewardedMinute = currentMinute;
       const { data: newMiles } = await sb.rpc('reward_call_minute');
       if (newMiles !== null && newMiles !== undefined) {
-        callEarnedMiles += 0.05;
+        callEarnedMiles += 0.12;
         document.getElementById('call-earned-miles').textContent = '⚡ +' + formatCoins(callEarnedMiles, 2) + ' MILE';
         await loadAllProfiles();
       }
@@ -867,6 +935,7 @@ function cleanupCall() {
   }
   remoteStream = null;
   isSharingScreen = false;
+  isCallMinimized = false;
   callPeerId = null;
   callRoomId = null;
   callStartTime = 0;
@@ -874,6 +943,7 @@ function cleanupCall() {
   pendingCandidates = [];
   remoteVideo.srcObject = null;
   localVideo.srcObject = null;
+  callModal.classList.remove('minimized-mode');
   callModal.classList.add('hidden');
   incomingCallModal.classList.add('hidden');
 }
@@ -949,8 +1019,10 @@ document.getElementById('open-my-profile').onclick = () => {
   selectedEmoji = currentProfile.avatar_emoji || '😎';
   selectedColor = currentProfile.avatar_color || '#4e91df';
   selectedAvatarUrl = currentProfile.avatar_url || null;
+  selectedBannerColor = currentProfile.banner_color || '#8b5cf6';
+  selectedBannerUrl = currentProfile.banner_url || null;
   document.getElementById('profile-handle-badge').textContent = '@' + currentProfile.username + ' 📋';
-  updatePreviewAvatar();
+  updatePreviewVisuals();
   profileModal.classList.remove('hidden');
 };
 
@@ -969,37 +1041,64 @@ document.getElementById('avatar-file-input').onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   try {
-    selectedAvatarUrl = await compressAvatarFile(file);
-    updatePreviewAvatar();
+    selectedAvatarUrl = await compressImageFile(file, 160, 160);
+    updatePreviewVisuals();
   } catch (err) {
-    alert('Не удалось загрузить картинку');
+    alert('Не удалось загрузить аватар');
   }
 };
 
 document.getElementById('reset-avatar-photo-btn').onclick = () => {
   selectedAvatarUrl = null;
   document.getElementById('avatar-file-input').value = '';
-  updatePreviewAvatar();
+  updatePreviewVisuals();
+};
+
+document.getElementById('banner-file-input').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    selectedBannerUrl = await compressImageFile(file, 480, 180);
+    updatePreviewVisuals();
+  } catch (err) {
+    alert('Не удалось загрузить баннер');
+  }
+};
+
+document.getElementById('reset-banner-photo-btn').onclick = () => {
+  selectedBannerUrl = null;
+  document.getElementById('banner-file-input').value = '';
+  updatePreviewVisuals();
 };
 
 document.querySelectorAll('.emoji-opt').forEach((btn) => {
   btn.onclick = () => {
     selectedEmoji = btn.textContent;
     selectedAvatarUrl = null;
-    updatePreviewAvatar();
+    updatePreviewVisuals();
   };
 });
 
-document.querySelectorAll('.color-opt').forEach((btn) => {
+document.querySelectorAll('#color-picker .color-opt').forEach((btn) => {
   btn.onclick = () => {
     selectedColor = btn.getAttribute('data-color');
-    updatePreviewAvatar();
+    updatePreviewVisuals();
   };
 });
 
-function updatePreviewAvatar() {
+document.querySelectorAll('.banner-color-opt').forEach((btn) => {
+  btn.onclick = () => {
+    selectedBannerColor = btn.getAttribute('data-color');
+    selectedBannerUrl = null;
+    updatePreviewVisuals();
+  };
+});
+
+function updatePreviewVisuals() {
   setAvatarElement(previewAvatar, selectedAvatarUrl, selectedEmoji, selectedColor);
+  applyBannerStyle(previewBanner, selectedBannerUrl, selectedBannerColor);
   document.getElementById('reset-avatar-photo-btn').classList.toggle('hidden', !selectedAvatarUrl);
+  document.getElementById('reset-banner-photo-btn').classList.toggle('hidden', !selectedBannerUrl);
 }
 
 document.getElementById('save-profile-btn').onclick = async () => {
@@ -1013,7 +1112,9 @@ document.getElementById('save-profile-btn').onclick = async () => {
       bio: newBio,
       avatar_emoji: selectedEmoji,
       avatar_color: selectedColor,
-      avatar_url: selectedAvatarUrl
+      avatar_url: selectedAvatarUrl,
+      banner_color: selectedBannerColor,
+      banner_url: selectedBannerUrl
     })
     .eq('id', currentUser.id);
 
@@ -1126,8 +1227,8 @@ function updateViewContactBtn() {
 function openUserProfile(profile) {
   if (!profile) return;
   viewedProfile = profile;
-  const viewAvatar = document.getElementById('view-avatar');
-  setAvatarElement(viewAvatar, profile.avatar_url, profile.avatar_emoji, profile.avatar_color);
+  setAvatarElement(document.getElementById('view-avatar'), profile.avatar_url, profile.avatar_emoji, profile.avatar_color);
+  applyBannerStyle(document.getElementById('view-banner'), profile.banner_url, profile.banner_color);
 
   document.getElementById('view-display-name').textContent = profile.display_name || profile.username;
   document.getElementById('view-username').textContent = '@' + profile.username;
@@ -1562,6 +1663,9 @@ function refreshReadTicks() {
 function appendMessage(msg) {
   if (currentMessages.some((m) => m.id === msg.id)) return;
   currentMessages.push(msg);
+  if (!lastMessageIso || msg.created_at > lastMessageIso) {
+    lastMessageIso = msg.created_at;
+  }
 
   if (msg.msg_type === 'system') {
     const sys = document.createElement('div');
@@ -1633,6 +1737,7 @@ async function loadMessages() {
 
   const { data: messages } = await query;
   currentMessages = [];
+  lastMessageIso = null;
   messagesBox.innerHTML = '';
   (messages || []).forEach(appendMessage);
 }
@@ -1742,30 +1847,45 @@ document.getElementById('confirm-exchange-btn').onclick = async () => {
   alert('Обмен успешен! Получено ' + formatCoins(gained, 2) + ' TREB Coin');
 };
 
-async function syncAllData() {
-  if (!currentUser) return;
-  await Promise.all([loadAllProfiles(), loadMyRooms(), loadMyContacts()]);
-  let query = sb.from('messages').select('*').order('created_at', { ascending: true }).limit(80);
-  if (activeRoomId === null) {
-    query = query.is('room_id', null);
-  } else {
-    query = query.eq('room_id', activeRoomId);
+async function syncLatestMessages() {
+  if (!currentUser || isSyncing || document.hidden) return;
+  isSyncing = true;
+  try {
+    let query = sb.from('messages').select('*').order('created_at', { ascending: true }).limit(40);
+    if (activeRoomId === null) {
+      query = query.is('room_id', null);
+    } else {
+      query = query.eq('room_id', activeRoomId);
+    }
+    if (lastMessageIso) {
+      query = query.gt('created_at', lastMessageIso);
+    }
+    const { data } = await query;
+    (data || []).forEach(appendMessage);
+  } finally {
+    isSyncing = false;
   }
-  const { data } = await query;
-  (data || []).forEach(appendMessage);
 }
 
 async function initChat() {
-  const { data: { user }, error: userError } = await sb.auth.getUser();
-  if (userError || !user) {
-    await sb.auth.signOut();
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) {
+    chatScreen.classList.add('hidden');
+    authScreen.classList.remove('hidden');
     return;
   }
 
-  currentUser = user;
+  currentUser = session.user;
+
+  sb.auth.getUser().then(({ error }) => {
+    if (error && (error.status === 401 || error.status === 403)) {
+      sb.auth.signOut().then(() => location.reload());
+    }
+  });
 
   const { data: myProf } = await sb.from('profiles').select('id').eq('id', currentUser.id).maybeSingle();
   if (!myProf) {
+    authScreen.classList.add('hidden');
     walletSetupModal.classList.remove('hidden');
     return;
   }
@@ -1828,13 +1948,13 @@ async function initChat() {
     document.addEventListener('visibilitychange', async () => {
       if (!document.hidden && currentUser) {
         await markRoomAsRead(activeRoomId);
-        await syncAllData();
+        await syncLatestMessages();
       }
     });
 
-    setInterval(syncAllData, 8000);
+    setInterval(syncLatestMessages, 10000);
     checkSiteUpdate();
-    setInterval(checkSiteUpdate, 60000);
+    setInterval(checkSiteUpdate, 30000);
   }
 }
 
