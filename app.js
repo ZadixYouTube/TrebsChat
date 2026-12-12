@@ -1,6 +1,6 @@
 const SUPABASE_URL = 'https://tbkqkozxghopwsajtbeg.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_azLi6g1BLT7qtHbo00-5NA_h0GxBFjK';
-const APP_VERSION = '0.0.28';
+const APP_VERSION = '0.0.29';
 const CALL_MILE_PER_MINUTE = 0.12;
 const MILE_TO_TREB_RATE = 25;
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -182,34 +182,57 @@ async function pingPresence() {
 }
 
 async function initSession() {
-  const { data } = await sb.auth.getSession();
-  if (data.session?.user) {
-    state.user = data.session.user;
-    await enterApp();
-  } else {
-    el('auth-screen').classList.remove('hidden');
-    el('app-screen').classList.add('hidden');
+  try {
+    const { data } = await sb.auth.getSession();
+    if (data?.session?.user) {
+      const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+        const { data: factors } = await sb.auth.mfa.listFactors();
+        const verified = (factors?.totp || []).find((f) => f.status === 'verified');
+        if (verified) {
+          state.mfaFactorId = verified.id;
+          const { data: ch } = await sb.auth.mfa.challenge({ factorId: verified.id });
+          state.mfaChallengeId = ch?.id;
+          el('auth-form').classList.add('hidden');
+          el('mfa-verify-box').classList.remove('hidden');
+          return;
+        }
+      }
+      state.user = data.session.user;
+      await enterApp();
+    } else {
+      el('auth-screen').classList.remove('hidden');
+      el('app-screen').classList.add('hidden');
+    }
+  } catch (err) {
+    el('auth-error').textContent = err.message || 'Ошибка проверки сессии';
   }
 }
 
 async function enterApp() {
-  el('auth-screen').classList.add('hidden');
-  el('app-screen').classList.remove('hidden');
-  el('app-version').textContent = APP_VERSION;
-  await loadMyProfile();
-  await loadContacts();
-  await loadAllProfiles();
-  await loadRooms();
-  subscribeRealtime();
-  pingPresence();
-  setInterval(pingPresence, 30000);
-  if ('Notification' in window && Notification.permission === 'default') {
-    Notification.requestPermission().catch(() => {});
+  try {
+    el('auth-screen').classList.add('hidden');
+    el('app-screen').classList.remove('hidden');
+    el('app-version').textContent = APP_VERSION;
+    await loadMyProfile();
+    await loadContacts();
+    await loadAllProfiles();
+    await loadRooms();
+    subscribeRealtime();
+    pingPresence();
+    setInterval(pingPresence, 30000);
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+  } catch (err) {
+    el('app-screen').classList.add('hidden');
+    el('auth-screen').classList.remove('hidden');
+    el('auth-error').textContent = err.message || 'Ошибка входа в аккаунт';
   }
 }
 
 async function loadMyProfile() {
-  const { data } = await sb.from('profiles').select('*').eq('id', state.user.id).single();
+  const { data } = await sb.from('profiles').select('*').eq('id', state.user.id).maybeSingle();
   if (data) {
     state.profile = data;
     state.profilesMap.set(data.id, data);
@@ -237,8 +260,7 @@ async function loadRooms() {
     .select('room_id, last_read_at, role')
     .eq('user_id', state.user.id);
   const myRoomIds = (memberships || []).map((m) => m.room_id);
-  let roomsQuery = sb.from('rooms').select('*');
-  const { data: allRooms } = await roomsQuery;
+  const { data: allRooms } = await sb.from('rooms').select('*');
   const visible = (allRooms || []).filter(
     (r) => myRoomIds.includes(r.id) || (r.is_channel && r.is_public)
   );
@@ -989,6 +1011,26 @@ async function toggleChannelSubscribe() {
   if (!el('channel-profile-modal').classList.contains('hidden')) openChannelProfile();
 }
 
+async function verifyMfaLogin() {
+  try {
+    el('auth-error').textContent = '';
+    const code = el('mfa-login-code').value.trim();
+    if (!code) { el('auth-error').textContent = 'Введите код из приложения'; return; }
+    const { data, error } = await sb.auth.mfa.verify({
+      factorId: state.mfaFactorId,
+      challengeId: state.mfaChallengeId,
+      code
+    });
+    if (error) { el('auth-error').textContent = error.message; return; }
+    const userRes = data?.user ? { data: { user: data.user } } : await sb.auth.getUser();
+    state.user = userRes?.data?.user || null;
+    if (!state.user) { el('auth-error').textContent = 'Не удалось получить пользователя'; return; }
+    await enterApp();
+  } catch (err) {
+    el('auth-error').textContent = err.message || 'Ошибка подтверждения 2FA';
+  }
+}
+
 function bindEvents() {
   applyTheme();
 
@@ -1012,6 +1054,8 @@ function bindEvents() {
     el('tab-register').classList.remove('active');
     el('register-fields').classList.add('hidden');
     el('auth-submit-btn').textContent = 'Войти';
+    el('auth-form').classList.remove('hidden');
+    el('mfa-verify-box').classList.add('hidden');
   };
 
   el('tab-register').onclick = () => {
@@ -1020,6 +1064,14 @@ function bindEvents() {
     el('tab-login').classList.remove('active');
     el('register-fields').classList.remove('hidden');
     el('auth-submit-btn').textContent = 'Создать аккаунт';
+    el('auth-form').classList.remove('hidden');
+    el('mfa-verify-box').classList.add('hidden');
+  };
+
+  el('mfa-back-btn').onclick = () => {
+    el('mfa-verify-box').classList.add('hidden');
+    el('auth-form').classList.remove('hidden');
+    el('auth-error').textContent = '';
   };
 
   el('auth-form').onsubmit = async (e) => {
@@ -1027,48 +1079,49 @@ function bindEvents() {
     el('auth-error').textContent = '';
     const email = el('auth-email').value.trim();
     const password = el('auth-password').value;
-    if (state.isRegister) {
-      const username = el('auth-username').value.trim().replace(/^@/, '');
-      const displayName = el('auth-display-name').value.trim() || username;
-      const { data, error } = await sb.auth.signUp({ email, password });
-      if (error) { el('auth-error').textContent = error.message; return; }
-      if (data.user) {
-        await sb.from('profiles').upsert({ id: data.user.id, username, display_name: displayName });
+    try {
+      if (state.isRegister) {
+        const username = el('auth-username').value.trim().replace(/^@/, '');
+        const displayName = el('auth-display-name').value.trim() || username;
+        const { data, error } = await sb.auth.signUp({ email, password });
+        if (error) { el('auth-error').textContent = error.message; return; }
+        if (data.user) {
+          await sb.from('profiles').upsert({ id: data.user.id, username, display_name: displayName });
+          state.user = data.user;
+          await enterApp();
+        }
+      } else {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) { el('auth-error').textContent = error.message; return; }
+        const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+          const { data: factors } = await sb.auth.mfa.listFactors();
+          const verified = (factors?.totp || []).find((f) => f.status === 'verified');
+          if (verified) {
+            state.mfaFactorId = verified.id;
+            const { data: ch } = await sb.auth.mfa.challenge({ factorId: verified.id });
+            state.mfaChallengeId = ch?.id;
+            el('auth-form').classList.add('hidden');
+            el('mfa-verify-box').classList.remove('hidden');
+            el('mfa-login-code').focus();
+            return;
+          }
+        }
         state.user = data.user;
         await enterApp();
       }
-    } else {
-      const { data, error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) { el('auth-error').textContent = error.message; return; }
-      const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
-        const { data: factors } = await sb.auth.mfa.listFactors();
-        const f = factors?.totp?.[0];
-        if (f) {
-          state.mfaFactorId = f.id;
-          const { data: ch } = await sb.auth.mfa.challenge({ factorId: f.id });
-          state.mfaChallengeId = ch?.id;
-          el('auth-form').classList.add('hidden');
-          el('mfa-verify-box').classList.remove('hidden');
-          return;
-        }
-      }
-      state.user = data.user;
-      await enterApp();
+    } catch (err) {
+      el('auth-error').textContent = err.message || 'Ошибка авторизации';
     }
   };
 
-  el('mfa-verify-btn').onclick = async () => {
-    const code = el('mfa-login-code').value.trim();
-    const { data, error } = await sb.auth.mfa.verify({
-      factorId: state.mfaFactorId,
-      challengeId: state.mfaChallengeId,
-      code
-    });
-    if (error) { el('auth-error').textContent = error.message; return; }
-    state.user = data.user;
-    await enterApp();
-  };
+  el('mfa-verify-btn').onclick = verifyMfaLogin;
+  el('mfa-login-code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      verifyMfaLogin();
+    }
+  });
 
   el('search-input').oninput = (e) => {
     state.searchQuery = e.target.value;
