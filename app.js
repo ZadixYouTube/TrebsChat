@@ -15,6 +15,7 @@ const state = {
   profile: null,
   profilesById: {},
   rooms: [],
+  roomMembersByRoom: {},
   contacts: [],
   activeRoom: null,
   activeFilter: 'all',
@@ -238,8 +239,25 @@ async function loadContacts() {
 
 async function loadRooms() {
   const { data: allRooms } = await sb.from('rooms').select('*').order('created_at', { ascending: true });
-  const { data: myMemberships } = await sb.from('room_members').select('room_id, last_read_at').eq('user_id', state.user.id);
-  const memberSet = new Set((myMemberships || []).map((m) => m.room_id));
+  const { data: myMemberships } = await sb
+    .from('room_members')
+    .select('room_id, user_id, last_read_at')
+    .eq('user_id', state.user.id);
+
+  const myRoomIds = (myMemberships || []).map((m) => m.room_id);
+  const memberSet = new Set(myRoomIds);
+
+  state.roomMembersByRoom = {};
+  if (myRoomIds.length) {
+    const { data: allMembers } = await sb
+      .from('room_members')
+      .select('room_id, user_id')
+      .in('room_id', myRoomIds);
+    (allMembers || []).forEach((m) => {
+      if (!state.roomMembersByRoom[m.room_id]) state.roomMembersByRoom[m.room_id] = [];
+      state.roomMembersByRoom[m.room_id].push(m.user_id);
+    });
+  }
 
   state.rooms = (allRooms || []).filter((r) => {
     if (r.is_channel || r.is_group) return true;
@@ -257,9 +275,33 @@ async function loadRooms() {
 
 function getDmPartner(room) {
   if (!room || room.is_group || room.is_channel) return null;
-  const parts = (room.name || '').replace('dm:', '').split(':');
-  const otherId = parts.find((id) => id !== state.user.id);
-  return state.profilesById[otherId] || null;
+
+  const members = state.roomMembersByRoom?.[room.id] || [];
+  const otherMemberId = members.find((id) => id !== state.user.id);
+  if (otherMemberId && state.profilesById[otherMemberId]) {
+    return state.profilesById[otherMemberId];
+  }
+
+  const uuids = (room.name || '').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) || [];
+  const otherUuid = uuids.find((id) => id.toLowerCase() !== state.user.id.toLowerCase());
+  if (otherUuid && state.profilesById[otherUuid]) {
+    return state.profilesById[otherUuid];
+  }
+
+  if (room.created_by && room.created_by !== state.user.id && state.profilesById[room.created_by]) {
+    return state.profilesById[room.created_by];
+  }
+
+  const cleanName = (room.name || '').replace(/^dm[:_]/i, '');
+  const tokens = cleanName.split(/[:_,\s]+/).filter(Boolean);
+  for (const tok of tokens) {
+    const byName = Object.values(state.profilesById).find(
+      (p) => p.id !== state.user.id && p.username?.toLowerCase() === tok.toLowerCase()
+    );
+    if (byName) return byName;
+  }
+
+  return null;
 }
 
 function getRoomDisplay(room) {
