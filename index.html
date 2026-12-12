@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trebs Chat</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23000000'/%3E%3Cpath d='M18 16h28v7H35.5v10.5c3-2.5 6.2-3.5 9.5-3.5v6.5c-3.8 0-6.8 1.3-9.5 4V48h-7V23H18v-7z' fill='%23ffffff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=0.0.29b">
+  <link rel="stylesheet" href="style.css?v=0.0.29c">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body data-theme="purple">
@@ -353,9 +353,20 @@
           <button id="set-banner-btn" class="secondary-btn" type="button">Загрузить баннер</button>
         </div>
 
-        <div class="row-gap">
-          <label class="color-pick">Цвет аватара <input id="set-avatar-color" type="color"></label>
-          <label class="color-pick">Цвет баннера <input id="set-banner-color" type="color"></label>
+        <div id="remove-media-row" class="row-gap hidden">
+          <button id="remove-avatar-btn" class="danger-btn soft hidden" type="button">Удалить аватар</button>
+          <button id="remove-banner-btn" class="danger-btn soft hidden" type="button">Удалить баннер</button>
+        </div>
+
+        <div id="color-picks-row" class="row-gap">
+          <label id="avatar-color-wrap" class="color-pick">
+            <span>Цвет аватара</span>
+            <input id="set-avatar-color" type="color">
+          </label>
+          <label id="banner-color-wrap" class="color-pick">
+            <span>Цвет баннера</span>
+            <input id="set-banner-color" type="color">
+          </label>
         </div>
 
         <button id="save-profile-btn" class="primary-btn full-width" type="button">Сохранить профиль</button>
@@ -603,6 +614,6 @@
 
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="app.js?v=0.0.29b"></script>
+  <script src="app.js?v=0.0.29c"></script>
 </body>
 </html>

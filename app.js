@@ -246,8 +246,11 @@ async function loadMyProfile() {
 
 function openMyProfileModal() {
   const p = state.profile || {};
+  const hasAvatar = !!p.avatar_url;
+  const hasBanner = !!p.banner_url;
+
   el('mp-banner').style.backgroundColor = p.banner_color || '#7c3aed';
-  el('mp-banner').style.backgroundImage = p.banner_url ? `url("${p.banner_url}")` : '';
+  el('mp-banner').style.backgroundImage = hasBanner ? `url("${p.banner_url}")` : '';
   renderAvatar(el('mp-avatar'), p, p.display_name || p.username);
   el('mp-name').textContent = p.display_name || p.username || 'Пользователь';
   el('mp-username').textContent = '@' + (p.username || 'User').replace(/^@/, '');
@@ -255,6 +258,15 @@ function openMyProfileModal() {
   el('set-bio').value = p.bio || '';
   el('set-avatar-color').value = p.avatar_color || '#7c3aed';
   el('set-banner-color').value = p.banner_color || '#7c3aed';
+
+  el('remove-avatar-btn').classList.toggle('hidden', !hasAvatar);
+  el('remove-banner-btn').classList.toggle('hidden', !hasBanner);
+  el('remove-media-row').classList.toggle('hidden', !hasAvatar && !hasBanner);
+
+  el('avatar-color-wrap').classList.toggle('hidden', hasAvatar);
+  el('banner-color-wrap').classList.toggle('hidden', hasBanner);
+  el('color-picks-row').classList.toggle('hidden', hasAvatar && hasBanner);
+
   openModal('my-profile-modal');
 }
 
@@ -1220,6 +1232,7 @@ function bindEvents() {
       await loadMyProfile();
       openMyProfileModal();
     }
+    e.target.value = '';
   };
 
   el('set-banner-btn').onclick = () => el('set-banner-file').click();
@@ -1232,6 +1245,21 @@ function bindEvents() {
       await loadMyProfile();
       openMyProfileModal();
     }
+    e.target.value = '';
+  };
+
+  el('remove-avatar-btn').onclick = async () => {
+    await sb.from('profiles').update({ avatar_url: null }).eq('id', state.user.id);
+    await loadMyProfile();
+    openMyProfileModal();
+    showToast('Профиль', 'Аватар удалён');
+  };
+
+  el('remove-banner-btn').onclick = async () => {
+    await sb.from('profiles').update({ banner_url: null }).eq('id', state.user.id);
+    await loadMyProfile();
+    openMyProfileModal();
+    showToast('Профиль', 'Баннер удалён');
   };
 
   el('save-profile-btn').onclick = async () => {

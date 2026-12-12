@@ -286,6 +286,16 @@ textarea:focus {
   color: #ffffff;
 }
 
+.danger-btn.soft {
+  background: rgba(239, 68, 68, 0.14);
+  color: var(--danger);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.danger-btn.soft:hover {
+  background: rgba(239, 68, 68, 0.24);
+}
+
 .full-width {
   width: 100%;
   margin-top: 14px;
@@ -1056,16 +1066,58 @@ textarea:focus {
 }
 
 .row-gap .primary-btn,
-.row-gap .secondary-btn {
+.row-gap .secondary-btn,
+.row-gap .danger-btn {
   flex: 1;
 }
 
 .color-pick {
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   font-size: 13px;
-  color: var(--muted);
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.color-pick:hover {
+  border-color: var(--accent);
+}
+
+input[type="color"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 7px;
+}
+
+input[type="color"]::-moz-color-swatch {
+  border: none;
+  border-radius: 7px;
 }
 
 .check-row {
