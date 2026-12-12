@@ -3,16 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="app-version" content="v12" />
+  <meta name="app-version" content="0.0.23" />
   <title>Trebs Chat</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23000000'/%3E%3Cpath d='M25 22h50v12H56v44H44V34H25V22zm31 36c0-10 7-17 17-17v12c-4 0-6 2-6 6v1h-11v-2z' fill='%23ffffff'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="style.css?v=0.0.23" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
+  <div id="toast-container" class="toast-container"></div>
+
   <div id="auth-screen" class="auth-screen">
     <div class="auth-card">
       <div class="auth-brand">
@@ -83,7 +85,7 @@
           <span class="brand-title">Trebs Chat</span>
         </div>
         <div class="top-actions">
-          <button id="notif-toggle-btn" class="icon-btn" title="Уведомления" type="button">🔔</button>
+          <button id="notif-toggle-btn" class="icon-btn" title="Системные уведомления" type="button">🔔</button>
           <button id="new-chat-btn" class="icon-btn" title="Новый чат, канал или контакт" type="button">✏️</button>
         </div>
       </div>
@@ -125,6 +127,7 @@
               <span id="my-username">@User</span>
             </div>
           </button>
+          <span class="app-ver-badge" title="Версия Trebs Chat">0.0.23</span>
           <button id="open-settings-btn" class="icon-btn" title="Настройки" type="button">⚙️</button>
         </div>
       </div>
@@ -143,6 +146,7 @@
           <button id="open-transfer-btn" class="icon-btn" title="Перевести TREB Coin" type="button">💸</button>
           <button id="audio-call-btn" class="icon-btn" title="Аудиозвонок" type="button">📞</button>
           <button id="video-call-btn" class="icon-btn" title="Видеозвонок" type="button">📹</button>
+          <button id="delete-chat-btn" class="icon-btn hidden" title="Удалить чат" type="button">🗑️</button>
         </div>
       </header>
 
@@ -425,6 +429,6 @@
     <img id="lightbox-img" alt="Просмотр изображения" />
   </div>
 
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=0.0.23"></script>
 </body>
 </html>
