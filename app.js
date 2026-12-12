@@ -1,6 +1,6 @@
 const SUPABASE_URL = 'https://tbkqkozxghopwsajtbeg.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_azLi6g1BLT7qtHbo00-5NA_h0GxBFjK';
-const APP_VERSION = 'v11';
+const APP_VERSION = 'v12';
 const CALL_MILE_PER_MINUTE = 0.12;
 const MILE_TO_TREB_RATE = 25;
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -854,7 +854,9 @@ function openUserInfoModal(userId) {
 async function openOrCreateDm(otherId) {
   const ids = [state.user.id, otherId].sort();
   const roomName = `dm:${ids[0]}:${ids[1]}`;
-  let existing = state.rooms.find((r) => r.name === roomName);
+  let existing = state.rooms.find(
+    (r) => !r.is_group && !r.is_channel && (r.name === roomName || getDmPartner(r)?.id === otherId)
+  );
   if (!existing) {
     const { data: created } = await sb
       .from('rooms')
@@ -1254,6 +1256,15 @@ function bindUI() {
     });
     if (error) return alert(error.message);
     await refreshMfaUI();
+
+    const { data: newMile } = await sb.rpc('claim_mfa_reward');
+    if (newMile !== null && newMile !== undefined) {
+      if (state.profile) {
+        state.profile.mile_coins = newMile;
+        updateMyProfileUI();
+      }
+      alert('2FA подключена! Вы получили +100 MILE Coin 🎉');
+    }
   };
   $('mfa-disable-btn').onclick = async () => {
     const factorId = $('mfa-disable-btn').dataset.factorId;
