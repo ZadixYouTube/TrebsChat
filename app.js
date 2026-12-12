@@ -88,6 +88,30 @@ function applyTheme(theme) {
   });
 }
 
+function parseBannerColors(val) {
+  if (!val) return ['#7c3aed', '#7c3aed'];
+  const parts = String(val).split(',').map((s) => s.trim()).filter(Boolean);
+  if (parts.length >= 2) return [parts[0], parts[1]];
+  return [parts[0], parts[0]];
+}
+
+function applyBannerStyle(node, bannerUrl, bannerColor) {
+  if (!node) return;
+  if (bannerUrl) {
+    node.style.backgroundColor = '';
+    node.style.backgroundImage = `url("${bannerUrl}")`;
+    return;
+  }
+  const [c1, c2] = parseBannerColors(bannerColor);
+  if (c1 === c2) {
+    node.style.backgroundImage = '';
+    node.style.backgroundColor = c1;
+  } else {
+    node.style.backgroundColor = c1;
+    node.style.backgroundImage = `linear-gradient(90deg, ${c1}, ${c2})`;
+  }
+}
+
 function autoResizeMsgInput() {
   const input = el('msg-input');
   if (!input) return;
@@ -248,16 +272,17 @@ function openMyProfileModal() {
   const p = state.profile || {};
   const hasAvatar = !!p.avatar_url;
   const hasBanner = !!p.banner_url;
+  const [b1, b2] = parseBannerColors(p.banner_color);
 
-  el('mp-banner').style.backgroundColor = p.banner_color || '#7c3aed';
-  el('mp-banner').style.backgroundImage = hasBanner ? `url("${p.banner_url}")` : '';
+  applyBannerStyle(el('mp-banner'), p.banner_url, p.banner_color);
   renderAvatar(el('mp-avatar'), p, p.display_name || p.username);
   el('mp-name').textContent = p.display_name || p.username || 'Пользователь';
   el('mp-username').textContent = '@' + (p.username || 'User').replace(/^@/, '');
   el('set-display-name').value = p.display_name || '';
   el('set-bio').value = p.bio || '';
   el('set-avatar-color').value = p.avatar_color || '#7c3aed';
-  el('set-banner-color').value = p.banner_color || '#7c3aed';
+  el('set-banner-color').value = b1;
+  el('set-banner-color-2').value = b2;
 
   el('remove-avatar-btn').classList.toggle('hidden', !hasAvatar);
   el('remove-banner-btn').classList.toggle('hidden', !hasBanner);
@@ -960,8 +985,7 @@ async function refreshMfaStatus() {
 function openChannelProfile() {
   const room = state.rooms.find((r) => r.id === state.activeRoomId);
   if (!room) return;
-  el('cp-banner').style.backgroundColor = room.banner_color || '#7c3aed';
-  el('cp-banner').style.backgroundImage = room.banner_url ? `url("${room.banner_url}")` : '';
+  applyBannerStyle(el('cp-banner'), room.banner_url, room.banner_color);
   renderAvatar(el('cp-avatar'), room, room.name);
   el('cp-name').textContent = room.name;
   el('cp-username').textContent = room.channel_username ? '@' + room.channel_username.replace(/^@/, '') : 'Без ссылки';
@@ -1055,6 +1079,12 @@ async function verifyMfaLogin() {
   } catch (err) {
     el('auth-error').textContent = err.message || 'Ошибка подтверждения 2FA';
   }
+}
+
+function previewBannerGradient() {
+  const c1 = el('set-banner-color').value;
+  const c2 = el('set-banner-color-2').value;
+  applyBannerStyle(el('mp-banner'), null, c1 === c2 ? c1 : `${c1},${c2}`);
 }
 
 function bindEvents() {
@@ -1218,9 +1248,8 @@ function bindEvents() {
     el('mp-avatar').style.backgroundColor = e.target.value;
   };
 
-  el('set-banner-color').oninput = (e) => {
-    el('mp-banner').style.backgroundColor = e.target.value;
-  };
+  el('set-banner-color').oninput = previewBannerGradient;
+  el('set-banner-color-2').oninput = previewBannerGradient;
 
   el('set-avatar-btn').onclick = () => el('set-avatar-file').click();
   el('set-avatar-file').onchange = async (e) => {
@@ -1263,11 +1292,14 @@ function bindEvents() {
   };
 
   el('save-profile-btn').onclick = async () => {
+    const c1 = el('set-banner-color').value;
+    const c2 = el('set-banner-color-2').value;
+    const bannerColorValue = c1 === c2 ? c1 : `${c1},${c2}`;
     await sb.from('profiles').update({
       display_name: el('set-display-name').value.trim(),
       bio: el('set-bio').value.trim(),
       avatar_color: el('set-avatar-color').value,
-      banner_color: el('set-banner-color').value
+      banner_color: bannerColorValue
     }).eq('id', state.user.id);
     await loadMyProfile();
     openMyProfileModal();
@@ -1402,8 +1434,7 @@ function bindEvents() {
     if (!otherId) return;
     const p = state.profilesMap.get(otherId);
     if (!p) return;
-    el('up-banner').style.backgroundColor = p.banner_color || '#7c3aed';
-    el('up-banner').style.backgroundImage = p.banner_url ? `url("${p.banner_url}")` : '';
+    applyBannerStyle(el('up-banner'), p.banner_url, p.banner_color);
     renderAvatar(el('up-avatar'), p, p.display_name || p.username);
     el('up-name').textContent = p.display_name || p.username;
     el('up-username').textContent = '@' + (p.username || 'User').replace(/^@/, '');

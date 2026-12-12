@@ -1092,6 +1092,12 @@ textarea:focus {
   border-color: var(--accent);
 }
 
+.color-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 input[type="color"] {
   -webkit-appearance: none;
   appearance: none;
