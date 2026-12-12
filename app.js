@@ -244,6 +244,20 @@ async function loadMyProfile() {
   }
 }
 
+function openMyProfileModal() {
+  const p = state.profile || {};
+  el('mp-banner').style.backgroundColor = p.banner_color || '#7c3aed';
+  el('mp-banner').style.backgroundImage = p.banner_url ? `url("${p.banner_url}")` : '';
+  renderAvatar(el('mp-avatar'), p, p.display_name || p.username);
+  el('mp-name').textContent = p.display_name || p.username || 'Пользователь';
+  el('mp-username').textContent = '@' + (p.username || 'User').replace(/^@/, '');
+  el('set-display-name').value = p.display_name || '';
+  el('set-bio').value = p.bio || '';
+  el('set-avatar-color').value = p.avatar_color || '#7c3aed';
+  el('set-banner-color').value = p.banner_color || '#7c3aed';
+  openModal('my-profile-modal');
+}
+
 async function loadContacts() {
   const { data } = await sb.from('contacts').select('contact_id').eq('user_id', state.user.id);
   state.contactsSet = new Set((data || []).map((c) => c.contact_id));
@@ -1177,11 +1191,9 @@ function bindEvents() {
   el('voice-btn').onclick = () => toggleRecording('audio');
   el('video-note-btn').onclick = () => toggleRecording('video_note');
 
+  el('my-profile-trigger').onclick = openMyProfileModal;
+
   el('settings-btn').onclick = async () => {
-    el('set-display-name').value = state.profile?.display_name || '';
-    el('set-bio').value = state.profile?.bio || '';
-    el('set-avatar-color').value = state.profile?.avatar_color || '#7c3aed';
-    el('set-banner-color').value = state.profile?.banner_color || '#7c3aed';
     await refreshMfaStatus();
     openModal('settings-modal');
   };
@@ -1189,6 +1201,14 @@ function bindEvents() {
   document.querySelectorAll('.theme-chip').forEach((btn) => {
     btn.onclick = () => applyTheme(btn.dataset.theme);
   });
+
+  el('set-avatar-color').oninput = (e) => {
+    el('mp-avatar').style.backgroundColor = e.target.value;
+  };
+
+  el('set-banner-color').oninput = (e) => {
+    el('mp-banner').style.backgroundColor = e.target.value;
+  };
 
   el('set-avatar-btn').onclick = () => el('set-avatar-file').click();
   el('set-avatar-file').onchange = async (e) => {
@@ -1198,6 +1218,7 @@ function bindEvents() {
     if (url) {
       await sb.from('profiles').update({ avatar_url: url }).eq('id', state.user.id);
       await loadMyProfile();
+      openMyProfileModal();
     }
   };
 
@@ -1209,6 +1230,7 @@ function bindEvents() {
     if (url) {
       await sb.from('profiles').update({ banner_url: url }).eq('id', state.user.id);
       await loadMyProfile();
+      openMyProfileModal();
     }
   };
 
@@ -1220,6 +1242,7 @@ function bindEvents() {
       banner_color: el('set-banner-color').value
     }).eq('id', state.user.id);
     await loadMyProfile();
+    openMyProfileModal();
     showToast('Профиль', 'Изменения сохранены');
   };
 
