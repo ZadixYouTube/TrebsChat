@@ -1,370 +1,418 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="purple">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="app-version" content="v11" />
   <title>Trebs Chat</title>
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=11" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-  <div id="app">
-    <div id="auth-screen" class="card hidden">
-      <div class="brand" style="justify-content:center; margin-bottom:4px;">
-        <span class="brandmark">⚡</span><b>Trebs Chat</b>
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo">⚡</div>
+        <div>
+          <h1>Trebs Chat</h1>
+          <p>Web3-мессенджер с TREB Coin и MILE Coin</p>
+        </div>
       </div>
-      <p class="subtitle center-text">Веб-мессенджер с внутренней валютой и Web3-кошельком</p>
-      <input type="email" id="email" placeholder="Email" />
-      <input type="password" id="password" placeholder="Пароль (от 6 символов)" />
-      <input type="text" id="username" placeholder="Ник (только для регистрации)" />
-      <div class="auth-buttons">
-        <button id="login-btn">Войти</button>
-        <button id="signup-btn" class="secondary">Регистрация</button>
+
+      <div class="auth-tabs">
+        <button id="tab-login" class="auth-tab active" type="button">Вход</button>
+        <button id="tab-register" class="auth-tab" type="button">Регистрация</button>
       </div>
-      <button id="web3-auth-btn" class="full-btn secondary">🦊 Войти / Регистрация через кошелёк</button>
-      <p id="auth-status" class="auth-status"></p>
-      <p id="auth-error" class="error"></p>
+
+      <div id="auth-status" class="auth-status hidden"></div>
+
+      <form id="login-form" class="auth-form">
+        <label>Email
+          <input id="login-email" type="email" placeholder="you@example.com" required />
+        </label>
+        <label>Пароль
+          <input id="login-password" type="password" placeholder="••••••••" required />
+        </label>
+        <button id="login-submit-btn" class="btn primary full" type="submit">Войти</button>
+      </form>
+
+      <div id="mfa-login-box" class="mfa-box hidden">
+        <p>Введите 6-значный код из приложения-аутентификатора:</p>
+        <input id="mfa-login-code" type="text" maxlength="6" placeholder="000000" />
+        <button id="mfa-login-verify-btn" class="btn primary full" type="button">Подтвердить 2FA</button>
+      </div>
+
+      <form id="register-form" class="auth-form hidden">
+        <label>Юзернейм (без @)
+          <input id="reg-username" type="text" placeholder="User" minlength="3" maxlength="24" required />
+        </label>
+        <label>Email
+          <input id="reg-email" type="email" placeholder="you@example.com" required />
+        </label>
+        <label>Пароль
+          <input id="reg-password" type="password" placeholder="Минимум 6 символов" minlength="6" required />
+        </label>
+        <button id="reg-submit-btn" class="btn primary full" type="submit">Создать аккаунт</button>
+      </form>
+
+      <div class="auth-divider"><span>или</span></div>
+
+      <button id="web3-login-btn" class="btn secondary full" type="button">
+        🦊 Войти через Web3-кошелёк
+      </button>
     </div>
+  </div>
 
-    <main id="chat-screen" class="shell hidden">
-      <aside id="sidebar" class="sidebar">
-        <header class="sidehead">
-          <div class="brand">
-            <span class="brandmark">⚡</span><b>Trebs Chat</b>
-          </div>
-          <div style="display:flex; gap:4px;">
-            <button id="enable-notif-btn" class="iconbtn" title="Включить уведомления">🔔</button>
-            <button id="open-group-modal-btn" class="iconbtn" title="Создать группу или канал">✏️</button>
-            <button id="close-sidebar-btn" class="iconbtn mobile-only" title="Закрыть">✕</button>
-          </div>
-        </header>
-
-        <div class="search">
-          <span>🔍</span>
-          <input type="text" id="chat-search" placeholder="Поиск" aria-label="Поиск чатов" />
+  <div id="app-shell" class="shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-row">
+          <div class="brand-badge">⚡</div>
+          <span class="brand-title">Trebs Chat</span>
         </div>
-
-        <div class="filters">
-          <button type="button" class="filter-btn selected" data-filter="all">Все</button>
-          <button type="button" class="filter-btn" data-filter="dm">Личные</button>
-          <button type="button" class="filter-btn" data-filter="group">Группы</button>
-          <button type="button" class="filter-btn" data-filter="channel">Каналы</button>
-          <button type="button" class="filter-btn" id="nav-members-btn" data-filter="contacts">Контакты</button>
-        </div>
-
-        <section id="rooms-tab" class="chatlist">
-          <div id="rooms-list" class="rooms-list"></div>
-        </section>
-
-        <section id="members-tab" class="chatlist hidden">
-          <div style="padding: 4px 8px 10px; display:flex; gap:6px;">
-            <input type="text" id="add-contact-input" placeholder="@ник (напр. @User)" style="flex:1; min-width:0;" />
-            <button id="add-contact-btn" class="mini-btn" type="button">➕</button>
-          </div>
-          <div class="section-label" style="padding: 4px 12px;">Мои контакты (<span id="members-count">0</span>)</div>
-          <div id="members-list" class="members-list"></div>
-        </section>
-
-        <div class="wallet-strip">
-          <div class="wallet-coins">
-            <span>💰 <strong id="coin-balance">0</strong> TREB</span>
-            <span>⚡ <strong id="mile-balance">0,00</strong> MILE</span>
-          </div>
-          <div style="display:flex; gap:4px;">
-            <button id="open-exchange-btn" class="mini-btn secondary" title="Обменять MILE → TREB">🔄</button>
-            <button id="wallet-btn" class="mini-btn secondary" title="Кошелёк">🦊</button>
-          </div>
-        </div>
-
-        <footer class="profile">
-          <div id="open-my-profile" class="profile-trigger">
-            <span class="avatar me" id="my-avatar">😎</span>
-            <span class="profile-trigger-text">
-              <b id="display-username">Загрузка...</b>
-              <small id="display-handle">@user</small>
-            </span>
-          </div>
-          <button id="open-settings-btn" class="iconbtn" title="Настройки">⚙️</button>
-        </footer>
-      </aside>
-
-      <section class="conversation">
-        <header class="topbar">
-          <button id="menu-btn" class="back iconbtn" aria-label="Назад">←</button>
-          <span class="avatar contact" id="topbar-avatar">🌐</span>
-          <div class="person">
-            <b id="chat-title">Общий чат</b>
-            <small id="header-status">Общий канал</small>
-          </div>
-          <div class="topactions">
-            <button id="toggle-transfer-btn" class="iconbtn" title="Перевести монеты">💸</button>
-            <button id="audio-call-btn" class="iconbtn" title="Аудиозвонок">📞</button>
-            <button id="video-call-btn" class="iconbtn" title="Видеозвонок">📹</button>
-          </div>
-        </header>
-
-        <div id="transfer-bar" class="transfer-bar hidden">
-          <input type="text" id="recipient" placeholder="Ник получателя" />
-          <input type="number" id="amount" placeholder="Сумма TREB Coin" min="0.01" step="0.01" />
-          <button id="send-coins-btn" class="small">Отправить</button>
-        </div>
-
-        <div id="messages" class="messages"></div>
-
-        <div id="channel-readonly-bar" class="channel-readonly hidden">
-          <span>📢 Публиковать посты может только автор канала</span>
-          <button id="channel-sub-btn" class="mini-btn" type="button">Подписаться</button>
-        </div>
-
-        <form id="message-form" class="composer">
-          <input type="text" id="message-input" placeholder="Сообщение…" autocomplete="off" />
-          <button type="submit" class="send" aria-label="Отправить">➤</button>
-        </form>
-      </section>
-    </main>
-
-    <div id="profile-modal" class="modal hidden" style="overflow-y:auto;">
-      <div class="modal-card tg-profile-card" style="max-height:92dvh; overflow-y:auto;">
-        <div class="tg-banner" id="preview-banner">
-          <button id="close-profile-modal" class="iconbtn tg-close-btn">✕</button>
-        </div>
-        <div class="tg-avatar-overlap">
-          <div class="avatar large tg-avatar-ring" id="preview-avatar">😎</div>
-        </div>
-
-        <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; padding: 0 16px;">
-          <span class="badge" id="profile-handle-badge" style="cursor:pointer;" title="Нажми, чтобы скопировать">@user</span>
-          <label class="mini-btn secondary" style="cursor:pointer; display:inline-flex; align-items:center;">
-            📷 Аватар
-            <input type="file" id="avatar-file-input" accept="image/*" class="hidden" />
-          </label>
-          <button type="button" id="reset-avatar-photo-btn" class="mini-btn secondary hidden">✕ Фото</button>
-          <label class="mini-btn secondary" style="cursor:pointer; display:inline-flex; align-items:center;">
-            🖼️ Баннер
-            <input type="file" id="banner-file-input" accept="image/*" class="hidden" />
-          </label>
-          <button type="button" id="reset-banner-photo-btn" class="mini-btn secondary hidden">✕ Баннер</button>
-        </div>
-
-        <div class="tg-card-body">
-          <label>Цвет баннера</label>
-          <div class="color-picker" id="banner-color-picker">
-            <button type="button" class="color-opt banner-color-opt" data-color="#8b5cf6" style="background:#8b5cf6"></button>
-            <button type="button" class="color-opt banner-color-opt" data-color="#3b82f6" style="background:#3b82f6"></button>
-            <button type="button" class="color-opt banner-color-opt" data-color="#ef4444" style="background:#ef4444"></button>
-            <button type="button" class="color-opt banner-color-opt" data-color="#10b981" style="background:#10b981"></button>
-            <button type="button" class="color-opt banner-color-opt" data-color="#f59e0b" style="background:#f59e0b"></button>
-            <button type="button" class="color-opt banner-color-opt" data-color="#ec4899" style="background:#ec4899"></button>
-            <button type="button" class="color-opt banner-color-opt" data-color="#0f172a" style="background:#0f172a"></button>
-          </div>
-
-          <label>Отображаемое имя</label>
-          <input type="text" id="edit-display-name" placeholder="Например, Александр" maxlength="30" />
-          <label>О себе / статус</label>
-          <input type="text" id="edit-bio" placeholder="Чем занимаешься или статус..." maxlength="80" />
-          <label>Эмодзи аватара (если без фото)</label>
-          <div class="emoji-picker" id="emoji-picker">
-            <button type="button" class="emoji-opt">😎</button>
-            <button type="button" class="emoji-opt">🦊</button>
-            <button type="button" class="emoji-opt">🚀</button>
-            <button type="button" class="emoji-opt">👾</button>
-            <button type="button" class="emoji-opt">💎</button>
-            <button type="button" class="emoji-opt">🔥</button>
-            <button type="button" class="emoji-opt">🐱</button>
-            <button type="button" class="emoji-opt">⚡</button>
-          </div>
-          <label>Цвет фона аватара</label>
-          <div class="color-picker" id="color-picker">
-            <button type="button" class="color-opt" data-color="#4e91df" style="background:#4e91df"></button>
-            <button type="button" class="color-opt" data-color="#8b5cf6" style="background:#8b5cf6"></button>
-            <button type="button" class="color-opt" data-color="#22c55e" style="background:#22c55e"></button>
-            <button type="button" class="color-opt" data-color="#f59e0b" style="background:#f59e0b"></button>
-            <button type="button" class="color-opt" data-color="#ef4444" style="background:#ef4444"></button>
-            <button type="button" class="color-opt" data-color="#ec4899" style="background:#ec4899"></button>
-            <button type="button" class="color-opt" data-color="#06b6d4" style="background:#06b6d4"></button>
-          </div>
-          <button id="save-profile-btn" class="full-btn" style="margin-top:4px;">Сохранить профиль</button>
+        <div class="top-actions">
+          <button id="notif-toggle-btn" class="icon-btn" title="Уведомления" type="button">🔔</button>
+          <button id="new-chat-btn" class="icon-btn" title="Новый чат, канал или контакт" type="button">✏️</button>
         </div>
       </div>
-    </div>
 
-    <div id="settings-modal" class="modal hidden" style="overflow-y:auto;">
-      <div class="modal-card" style="max-height:92dvh; overflow-y:auto;">
-        <div class="modal-header">
-          <h3>Настройки</h3>
-          <button id="close-settings-modal" class="iconbtn">✕</button>
-        </div>
-        <label>Оформление (тема)</label>
-        <div class="theme-grid">
-          <button type="button" class="theme-opt secondary" data-theme="purple">🟣 Фиолетовая</button>
-          <button type="button" class="theme-opt secondary" data-theme="blue">🔵 Синяя</button>
-          <button type="button" class="theme-opt secondary" data-theme="red">🔴 Красная</button>
-          <button type="button" class="theme-opt secondary" data-theme="light">⚪ Белая</button>
-        </div>
-
-        <div class="divider-line"></div>
-        <label>Смена почты (текущая: <span id="current-email-label">—</span>)</label>
-        <div style="display:flex; gap:8px;">
-          <input type="email" id="new-email-input" placeholder="Новый Email" style="flex:1; min-width:0;" />
-          <button id="change-email-btn" type="button" class="small secondary">Сменить</button>
-        </div>
-
-        <div class="divider-line"></div>
-        <label>Двухфакторная защита (2FA): <strong id="mfa-status-label">проверка...</strong></label>
-        <button id="mfa-enroll-btn" type="button" class="full-btn secondary">🔐 Включить 2FA (Authenticator)</button>
-        <button id="mfa-disable-btn" type="button" class="full-btn danger-btn hidden">🔓 Отключить 2FA</button>
-
-        <div id="mfa-setup-box" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
-          <img id="mfa-qr" class="qr-box" alt="QR 2FA" />
-          <p class="subtitle center-text" id="mfa-secret-text"></p>
-          <input type="text" id="mfa-verify-code" placeholder="Код из приложения (6 цифр)" maxlength="6" />
-          <button id="mfa-confirm-btn" type="button" class="full-btn">Подтвердить 2FA</button>
-        </div>
-
-        <div class="divider-line"></div>
-        <button id="logout-btn" type="button" class="full-btn danger-btn">🚪 Выйти из аккаунта</button>
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input id="chat-search" type="text" placeholder="Поиск чатов и контактов..." />
       </div>
-    </div>
 
-    <div id="mfa-login-modal" class="modal hidden">
-      <div class="modal-card">
-        <div class="modal-header"><h3>Подтверждение 2FA</h3></div>
-        <p class="subtitle">Введи 6-значный код из приложения-аутентификатора</p>
-        <input type="text" id="mfa-login-code" placeholder="000000" maxlength="6" />
-        <button id="mfa-login-verify-btn" class="full-btn">Войти</button>
+      <div id="filter-pills" class="filter-pills">
+        <button class="pill active" data-filter="all" type="button">Все чаты</button>
+        <button class="pill" data-filter="dm" type="button">Личные</button>
+        <button class="pill" data-filter="group" type="button">Группы</button>
+        <button class="pill" data-filter="channel" type="button">Каналы</button>
+        <button class="pill" data-filter="contacts" type="button">Контакты</button>
       </div>
-    </div>
 
-    <div id="wallet-setup-modal" class="modal hidden">
-      <div class="modal-card">
-        <div class="modal-header"><h3>Добро пожаловать в Trebs Chat</h3></div>
-        <p class="subtitle">Кошелёк подключён! Придумай свой ник в чате:</p>
-        <input type="text" id="wallet-username-input" placeholder="Твой ник" maxlength="25" />
-        <button id="wallet-setup-save-btn" class="full-btn">Начать общение</button>
-      </div>
-    </div>
+      <div id="chat-list" class="chat-list"></div>
 
-    <div id="view-profile-modal" class="modal hidden">
-      <div class="modal-card tg-profile-card">
-        <div class="tg-banner" id="view-banner">
-          <button id="close-view-modal" class="iconbtn tg-close-btn">✕</button>
-        </div>
-        <div class="tg-avatar-overlap">
-          <div class="avatar large tg-avatar-ring" id="view-avatar">😎</div>
-        </div>
-        <div class="tg-card-body">
-          <h2 id="view-display-name" class="center-text"></h2>
-          <p id="view-username" class="center-text subtitle"></p>
-          <p id="view-bio" class="view-bio"></p>
-          <div id="view-wallet" class="view-wallet"></div>
-          <div id="view-actions" class="view-actions">
-            <button id="view-dm-btn" class="full-btn">💬 Написать лично</button>
-            <button id="view-contact-btn" class="full-btn secondary">➕ Добавить в контакты</button>
-            <button id="view-send-coins-btn" class="full-btn secondary">💸 Перевести монеты</button>
+      <div class="sidebar-footer">
+        <div class="wallet-bar">
+          <div class="balance-item">
+            <span class="balance-label">TREB Coin</span>
+            <strong id="treb-balance">0.00</strong>
           </div>
+          <div class="balance-item">
+            <span class="balance-label">MILE Coin</span>
+            <strong id="mile-balance">0.00</strong>
+          </div>
+          <button id="open-exchange-btn" class="mini-btn" title="Обменник MILE → TREB" type="button">🔄</button>
+          <button id="wallet-connect-btn" class="mini-btn" title="Web3-кошелёк" type="button">🦊</button>
+        </div>
+
+        <div class="profile-row">
+          <button id="my-profile-trigger" class="profile-trigger" type="button">
+            <div id="my-avatar" class="avatar">😎</div>
+            <div class="profile-meta">
+              <strong id="my-display-name">Загрузка...</strong>
+              <span id="my-username">@User</span>
+            </div>
+          </button>
+          <button id="open-settings-btn" class="icon-btn" title="Настройки" type="button">⚙️</button>
         </div>
       </div>
-    </div>
+    </aside>
 
-    <div id="group-modal" class="modal hidden">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>Создать чат</h3>
-          <button id="close-group-modal" class="iconbtn">✕</button>
-        </div>
-
-        <div class="auth-buttons">
-          <button type="button" id="mode-group-btn" class="small">👥 Группа</button>
-          <button type="button" id="mode-channel-btn" class="small secondary">📢 Канал</button>
-        </div>
-
-        <label id="room-name-label">Название группы</label>
-        <input type="text" id="group-name-input" placeholder="Например, Дизайн-команда" maxlength="35" />
-
-        <div id="channel-desc-wrap" class="hidden" style="display:flex; flex-direction:column; gap:6px;">
-          <label>Описание канала</label>
-          <input type="text" id="channel-desc-input" placeholder="О чём этот канал..." maxlength="80" />
-        </div>
-
-        <div id="group-members-wrap" style="display:flex; flex-direction:column; gap:6px;">
-          <label>Выбери контакты</label>
-          <div id="group-members-picker" class="group-members-picker"></div>
-        </div>
-
-        <button id="create-group-btn" class="full-btn">Создать группу</button>
-      </div>
-    </div>
-
-    <div id="exchange-modal" class="modal hidden">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>Обмен MILE → TREB</h3>
-          <button id="close-exchange-modal" class="iconbtn">✕</button>
-        </div>
-        <p class="subtitle">Курс: 25 MILE Coin = 1 TREB Coin (мин. 0.25 MILE → 0.01 TREB)</p>
-        <p class="subtitle">Доступно: <strong id="exchange-available">0,00 MILE Coin</strong></p>
-        <label>Сколько MILE Coin обменять</label>
-        <input type="number" id="exchange-input" placeholder="Например, 25" min="0.25" step="0.25" />
-        <div class="view-bio" id="exchange-preview">Вы получите: 0,00 TREB Coin</div>
-        <button id="confirm-exchange-btn" class="full-btn">Обменять</button>
-      </div>
-    </div>
-
-    <div id="incoming-call-modal" class="modal hidden">
-      <div class="modal-card center-text">
-        <div class="avatar-preview-wrap">
-          <div class="avatar large" id="incoming-avatar">😎</div>
-        </div>
-        <h3 id="incoming-caller-name">Входящий звонок</h3>
-        <p class="subtitle" id="incoming-call-type">Аудиозвонок</p>
-        <div class="auth-buttons" style="margin-top:10px;">
-          <button id="accept-call-btn">📞 Принять</button>
-          <button id="reject-call-btn" class="danger-btn">✕ Отклонить</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="call-modal" class="modal hidden">
-      <div class="call-card" id="call-card">
-        <div class="call-top">
+    <main class="conversation">
+      <header id="chat-header" class="chat-header">
+        <div id="chat-header-info" class="chat-header-left">
+          <div id="active-chat-avatar" class="avatar">📢</div>
           <div>
-            <strong id="call-peer-name">Собеседник</strong>
-            <div class="subtitle" id="call-status">Соединение...</div>
-          </div>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <span class="badge" id="call-earned-miles">⚡ +0,00 MILE</span>
-            <span class="badge" id="call-timer">00:00</span>
-            <button id="minimize-call-btn" class="iconbtn" type="button" title="Свернуть звонок">🗕</button>
+            <div id="active-chat-title" class="chat-title">Новости Trebs Chat</div>
+            <div id="active-chat-subtitle" class="chat-subtitle">Официальный канал новостей</div>
           </div>
         </div>
+        <div class="chat-header-actions">
+          <button id="open-transfer-btn" class="icon-btn" title="Перевести TREB Coin" type="button">💸</button>
+          <button id="audio-call-btn" class="icon-btn" title="Аудиозвонок" type="button">📞</button>
+          <button id="video-call-btn" class="icon-btn" title="Видеозвонок" type="button">📹</button>
+        </div>
+      </header>
 
-        <div class="video-stage" id="call-video-stage">
-          <video id="remote-video" autoplay playsinline></video>
-          <video id="local-video" autoplay playsinline muted></video>
-          <div id="audio-only-placeholder" class="audio-placeholder">
-            <div class="avatar large" id="call-peer-avatar">😎</div>
-          </div>
+      <div id="incoming-call-banner" class="incoming-banner hidden">
+        <span>📞 Входящий звонок от <strong id="incoming-caller-name">@User</strong></span>
+        <div class="incoming-actions">
+          <button id="accept-call-btn" class="btn primary sm" type="button">Ответить</button>
+          <button id="reject-call-btn" class="btn danger sm" type="button">Сбросить</button>
+        </div>
+      </div>
+
+      <section id="messages-container" class="messages"></section>
+
+      <div id="upload-progress-bar" class="upload-bar hidden">⏳ Загружаем медиафайл...</div>
+
+      <footer id="composer-area" class="composer">
+        <input id="chat-file-input" type="file" hidden />
+        <button id="attach-file-btn" class="icon-btn" title="Прикрепить любой файл, фото или видео" type="button">📎</button>
+        <button id="voice-record-btn" class="icon-btn" title="Записать голосовое сообщение" type="button">🎤</button>
+        <button id="circle-record-btn" class="icon-btn" title="Записать видеокружочек" type="button">⭕</button>
+        <input id="message-input" type="text" placeholder="Сообщение..." autocomplete="off" />
+        <button id="send-btn" class="send-btn" title="Отправить" type="button">➤</button>
+      </footer>
+
+      <footer id="voice-recording-bar" class="composer recording-bar hidden">
+        <div class="rec-indicator">
+          <span class="rec-dot"></span>
+          <span>Запись голосового... <strong id="voice-rec-timer">0:00</strong></span>
+        </div>
+        <div class="rec-actions">
+          <button id="voice-cancel-btn" class="btn secondary sm" type="button">Отмена</button>
+          <button id="voice-send-btn" class="btn primary sm" type="button">Отправить ➤</button>
+        </div>
+      </footer>
+
+      <footer id="composer-readonly" class="composer readonly hidden">
+        <span>📢 Публиковать новости в этом канале может только администратор</span>
+      </footer>
+    </main>
+  </div>
+
+  <div id="username-modal" class="modal hidden">
+    <div class="modal-card sm">
+      <h3>Выберите @username</h3>
+      <p class="muted">Придумайте уникальный юзернейм для Trebs Chat (без @):</p>
+      <input id="setup-username-input" type="text" placeholder="User" minlength="3" maxlength="24" />
+      <button id="save-username-btn" class="btn primary full" type="button">Сохранить</button>
+    </div>
+  </div>
+
+  <div id="profile-modal" class="modal hidden">
+    <div class="modal-card tg-profile-card">
+      <div id="profile-banner-preview" class="tg-banner">
+        <button id="close-profile-modal" class="tg-close-btn" type="button">✕</button>
+        <label class="banner-upload-chip" title="Загрузить фото баннера">
+          🖼️ Фото баннера
+          <input id="banner-file-input" type="file" accept="image/*" hidden />
+        </label>
+      </div>
+
+      <div class="tg-avatar-overlap">
+        <div id="profile-avatar-preview" class="avatar xl tg-avatar-ring">😎</div>
+        <label class="avatar-upload-chip" title="Загрузить фото профиля">
+          📷 Своё фото
+          <input id="avatar-file-input" type="file" accept="image/*" hidden />
+        </label>
+      </div>
+
+      <div class="tg-card-body">
+        <div class="username-badge-row">
+          <span id="profile-username-badge" class="username-badge" title="Нажмите, чтобы скопировать">@User</span>
         </div>
 
-        <div class="audio-settings-bar" id="call-audio-bar">
-          <select id="mic-select" title="Выбор микрофона"></select>
-          <button id="toggle-ns-btn" class="mini-btn secondary" type="button">🔇 Шумодав: ВКЛ</button>
-          <div class="vol-wrap">
-            <span>🔊 <strong id="mic-gain-label">100%</strong></span>
-            <input type="range" id="mic-gain" min="0" max="1" step="0.05" value="1" />
+        <label>Цвет баннера
+          <div id="banner-color-picker" class="color-dots">
+            <button class="color-dot" data-color="#7c3aed" style="background:#7c3aed" type="button"></button>
+            <button class="color-dot" data-color="#2563eb" style="background:#2563eb" type="button"></button>
+            <button class="color-dot" data-color="#dc2626" style="background:#dc2626" type="button"></button>
+            <button class="color-dot" data-color="#16a34a" style="background:#16a34a" type="button"></button>
+            <button class="color-dot" data-color="#db2777" style="background:#db2777" type="button"></button>
+            <button class="color-dot" data-color="#0891b2" style="background:#0891b2" type="button"></button>
+            <button class="color-dot" data-color="#18181b" style="background:#18181b" type="button"></button>
+          </div>
+        </label>
+
+        <label>Отображаемое имя
+          <input id="profile-display-name" type="text" maxlength="32" placeholder="Ваше имя" />
+        </label>
+        <label>О себе / Статус
+          <textarea id="profile-bio" rows="2" maxlength="140" placeholder="Пара слов о себе..."></textarea>
+        </label>
+
+        <button id="save-profile-btn" class="btn primary full" type="button">Сохранить профиль</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Настройки</h3>
+        <button id="close-settings-modal" class="icon-btn" type="button">✕</button>
+      </div>
+
+      <div class="settings-section">
+        <span class="section-label">Оформление</span>
+        <div id="theme-switcher" class="theme-grid">
+          <button class="theme-chip" data-theme="purple" type="button">🟣 Фиолетовая</button>
+          <button class="theme-chip" data-theme="blue" type="button">🔵 Синяя</button>
+          <button class="theme-chip" data-theme="red" type="button">🔴 Красная</button>
+          <button class="theme-chip" data-theme="light" type="button">⚪ Светлая</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <span class="section-label">Смена Email</span>
+        <div class="inline-row">
+          <input id="new-email-input" type="email" placeholder="new@example.com" />
+          <button id="change-email-btn" class="btn secondary sm" type="button">Обновить</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <span class="section-label">Двухфакторная защита (2FA)</span>
+        <p id="mfa-status-text" class="muted">Проверка статуса...</p>
+        <button id="mfa-enroll-btn" class="btn secondary full hidden" type="button">Подключить 2FA</button>
+        <div id="mfa-qr-box" class="mfa-qr-box hidden">
+          <img id="mfa-qr-img" alt="QR код 2FA" />
+          <code id="mfa-secret-text"></code>
+          <div class="inline-row">
+            <input id="mfa-verify-code" type="text" maxlength="6" placeholder="Код из приложения" />
+            <button id="mfa-verify-btn" class="btn primary sm" type="button">Включить</button>
           </div>
         </div>
+        <button id="mfa-disable-btn" class="btn danger full hidden" type="button">Отключить 2FA</button>
+      </div>
 
-        <div class="call-controls">
-          <button id="toggle-mic-btn" class="iconbtn" title="Микрофон">🎙️</button>
-          <button id="toggle-cam-btn" class="iconbtn" title="Камера">📷</button>
-          <button id="share-screen-btn" class="iconbtn" title="Демонстрация экрана">🖥️</button>
-          <button id="end-call-btn" class="danger-btn">📵 Сбросить</button>
+      <button id="logout-btn" class="btn danger full" type="button">Выйти из аккаунта</button>
+    </div>
+  </div>
+
+  <div id="new-chat-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Создать или добавить</h3>
+        <button id="close-new-chat-modal" class="icon-btn" type="button">✕</button>
+      </div>
+
+      <div class="settings-section">
+        <span class="section-label">Добавить контакт по @username</span>
+        <div class="inline-row">
+          <input id="add-contact-input" type="text" placeholder="@User" />
+          <button id="add-contact-btn" class="btn primary sm" type="button">Добавить</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <span class="section-label">Создать группу</span>
+        <div class="inline-row">
+          <input id="new-group-name" type="text" placeholder="Название группы" />
+          <button id="create-group-btn" class="btn secondary sm" type="button">Создать</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <span class="section-label">Создать канал</span>
+        <input id="new-channel-name" type="text" placeholder="Название канала" />
+        <input id="new-channel-desc" type="text" placeholder="Описание канала" />
+        <button id="create-channel-btn" class="btn secondary full" type="button">Создать канал</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="transfer-modal" class="modal hidden">
+    <div class="modal-card sm">
+      <div class="modal-head">
+        <h3>Перевод TREB Coin</h3>
+        <button id="close-transfer-modal" class="icon-btn" type="button">✕</button>
+      </div>
+      <label>Кому (@username)
+        <input id="transfer-to-input" type="text" placeholder="@User" />
+      </label>
+      <label>Сумма (TREB Coin)
+        <input id="transfer-amount-input" type="number" step="0.01" min="0.01" placeholder="10.00" />
+      </label>
+      <button id="confirm-transfer-btn" class="btn primary full" type="button">Отправить TREB Coin</button>
+    </div>
+  </div>
+
+  <div id="exchange-modal" class="modal hidden">
+    <div class="modal-card sm">
+      <div class="modal-head">
+        <h3>Обменник MILE → TREB</h3>
+        <button id="close-exchange-modal" class="icon-btn" type="button">✕</button>
+      </div>
+      <p class="muted">Курс: <strong>25 MILE Coin = 1 TREB Coin</strong> (минимум 0.25 MILE Coin)</p>
+      <p class="muted">Доступно: <strong id="exchange-mile-available">0.00</strong> MILE Coin</p>
+      <label>Отдаёте (MILE Coin)
+        <input id="exchange-mile-input" type="number" step="0.25" min="0.25" placeholder="25.00" />
+      </label>
+      <p class="muted">Получите: <strong id="exchange-treb-preview">0.00</strong> TREB Coin</p>
+      <button id="confirm-exchange-btn" class="btn primary full" type="button">Обменять</button>
+    </div>
+  </div>
+
+  <div id="user-info-modal" class="modal hidden">
+    <div class="modal-card tg-profile-card">
+      <div id="info-banner" class="tg-banner">
+        <button id="close-user-info-modal" class="tg-close-btn" type="button">✕</button>
+      </div>
+      <div class="tg-avatar-overlap">
+        <div id="info-avatar" class="avatar xl tg-avatar-ring">😎</div>
+      </div>
+      <div class="tg-card-body">
+        <h3 id="info-display-name">Пользователь</h3>
+        <span id="info-username" class="username-badge">@User</span>
+        <p id="info-bio" class="muted"></p>
+        <div class="info-actions">
+          <button id="info-start-dm-btn" class="btn primary full" type="button">Написать сообщение</button>
+          <button id="info-toggle-contact-btn" class="btn secondary full" type="button">Добавить в контакты</button>
+          <button id="info-send-treb-btn" class="btn secondary full" type="button">Перевести TREB Coin</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="app.js?v=10"></script>
+  <div id="call-modal" class="modal hidden">
+    <div class="modal-card call-card">
+      <div class="modal-head">
+        <div>
+          <strong id="call-status-text">Соединение...</strong>
+          <div class="call-sub">
+            <span id="call-timer-text">00:00</span> • <span id="call-mile-earned">+0.00 MILE Coin</span>
+          </div>
+        </div>
+        <button id="minimize-call-btn" class="icon-btn" title="Свернуть звонок" type="button">🗕</button>
+      </div>
+
+      <div class="video-stage">
+        <video id="remote-video" autoplay playsinline></video>
+        <video id="local-video" autoplay muted playsinline></video>
+      </div>
+
+      <div class="call-audio-tools">
+        <select id="mic-select" title="Выбор микрофона"></select>
+        <button id="ns-toggle-btn" class="btn secondary sm" type="button">Шумоподавление: ВКЛ</button>
+        <label class="vol-wrap">🔊
+          <input id="remote-volume" type="range" min="0" max="1" step="0.05" value="1" />
+        </label>
+      </div>
+
+      <div class="call-controls">
+        <button id="toggle-mic-btn" class="btn secondary sm" type="button">🎤 Микрофон</button>
+        <button id="toggle-cam-btn" class="btn secondary sm" type="button">📹 Камера</button>
+        <button id="toggle-screen-btn" class="btn secondary sm" type="button">🖥️ Экран</button>
+        <button id="end-call-btn" class="btn danger sm" type="button">Завершить</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="circle-modal" class="modal hidden">
+    <div class="modal-card sm circle-card">
+      <h3>Запись кружочка</h3>
+      <div class="circle-preview-wrap">
+        <video id="circle-preview-video" autoplay muted playsinline></video>
+      </div>
+      <div class="circle-timer"><span class="rec-dot"></span> <strong id="circle-rec-timer">0:00</strong> / 1:00</div>
+      <div class="rec-actions">
+        <button id="circle-cancel-btn" class="btn secondary sm" type="button">Отмена</button>
+        <button id="circle-send-btn" class="btn primary sm" type="button">Отправить ➤</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="lightbox-modal" class="modal hidden">
+    <button id="close-lightbox-modal" class="lightbox-close" type="button">✕</button>
+    <img id="lightbox-img" alt="Просмотр изображения" />
+  </div>
+
+  <script src="app.js?v=11"></script>
 </body>
 </html>
