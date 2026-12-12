@@ -1,6 +1,6 @@
 const SUPABASE_URL = 'https://tbkqkozxghopwsajtbeg.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_azLi6g1BLT7qtHbo00-5NA_h0GxBFjK';
-const APP_VERSION = '0.0.25';
+const APP_VERSION = '0.0.26';
 const CALL_MILE_PER_MINUTE = 0.12;
 const MILE_TO_TREB_RATE = 25;
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -17,6 +17,19 @@ const BANNER_COLORS = [
   'linear-gradient(135deg, #0f172a, #334155)',
   'linear-gradient(135deg, #db2777, #9333ea)'
 ];
+
+const SVG = {
+  bell: `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
+  bellOff: `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg>`,
+  bellOffSm: `<svg class="ui-svg-sm" viewBox="0 0 24 24"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg>`,
+  eye: `<svg class="ui-svg-sm" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`,
+  pin: `<svg class="ui-svg-sm" viewBox="0 0 24 24"><line x1="12" x2="12" y1="17" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>`,
+  trash: `<svg class="ui-svg-sm" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
+  file: `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`,
+  megaphone: `<svg class="ui-svg" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>`,
+  users: `<svg class="ui-svg" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+  x: `<svg class="ui-svg-sm" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`
+};
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -80,8 +93,7 @@ function isOnline(profile) {
 }
 
 function formatTime(iso) {
-  const d = new Date(iso);
-  return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 
 function formatDateLabel(iso) {
@@ -123,7 +135,7 @@ function showToast(title, body, onClick) {
   setTimeout(() => el.remove(), 4500);
 }
 
-function renderAvatar(el, { avatar_url, avatar_emoji, avatar_color, fallbackText = '💬' }) {
+function renderAvatar(el, { avatar_url, avatar_emoji, avatar_color, fallbackSvg, fallbackText = '💬' }) {
   if (!el) return;
   el.innerHTML = '';
   el.style.background = avatar_color || 'var(--accent)';
@@ -131,6 +143,8 @@ function renderAvatar(el, { avatar_url, avatar_emoji, avatar_color, fallbackText
     const img = document.createElement('img');
     img.src = avatar_url;
     el.appendChild(img);
+  } else if (fallbackSvg) {
+    el.innerHTML = fallbackSvg;
   } else {
     el.textContent = avatar_emoji || fallbackText;
   }
@@ -493,9 +507,9 @@ function renderChatList() {
     if (partner) {
       renderAvatar(av, partner);
     } else if (r.is_channel) {
-      renderAvatar(av, { avatar_url: r.avatar_url, avatar_emoji: '📢', avatar_color: '#7c3aed' });
+      renderAvatar(av, { avatar_url: r.avatar_url, fallbackSvg: SVG.megaphone, avatar_color: '#7c3aed' });
     } else {
-      renderAvatar(av, { avatar_emoji: '👥', avatar_color: '#2563eb' });
+      renderAvatar(av, { fallbackSvg: SVG.users, avatar_color: '#2563eb' });
     }
 
     let subHtml = '';
@@ -561,7 +575,7 @@ function updateChatHeader(room) {
     titleEl.textContent = room.name;
     const subs = (state.roomMembersByRoom[room.id] || []).length;
     subEl.textContent = `${room.is_public === false ? 'Приватный канал' : 'Публичный канал'} • ${subs} подп.`;
-    renderAvatar(avEl, { avatar_url: room.avatar_url, avatar_emoji: '📢', avatar_color: '#7c3aed' });
+    renderAvatar(avEl, { avatar_url: room.avatar_url, fallbackSvg: SVG.megaphone, avatar_color: '#7c3aed' });
     $('call-audio-btn').classList.add('hidden');
     $('call-video-btn').classList.add('hidden');
     $('channel-settings-header-btn').classList.toggle('hidden', !isChannelAdmin(room));
@@ -569,7 +583,7 @@ function updateChatHeader(room) {
   } else {
     titleEl.textContent = room.name;
     subEl.textContent = `Группа • ${(state.roomMembersByRoom[room.id] || []).length} участн.`;
-    renderAvatar(avEl, { avatar_emoji: '👥', avatar_color: '#2563eb' });
+    renderAvatar(avEl, { fallbackSvg: SVG.users, avatar_color: '#2563eb' });
     $('call-audio-btn').classList.add('hidden');
     $('call-video-btn').classList.add('hidden');
     $('channel-settings-header-btn').classList.add('hidden');
@@ -583,12 +597,12 @@ function updateComposerVisibility(room) {
     $('channel-readonly-bar').classList.remove('hidden');
     const subbed = isRoomSubscribed(room.id);
     $('channel-sub-toggle-btn').textContent = subbed ? 'Отписаться' : 'Подписаться';
-    $('channel-mute-toggle-btn').textContent = state.mutedChannels.has(room.id) ? '🔕' : '🔔';
+    $('channel-mute-toggle-btn').innerHTML = state.mutedChannels.has(room.id) ? SVG.bellOff : SVG.bell;
   } else {
     $('input-area').classList.remove('hidden');
     $('channel-readonly-bar').classList.add('hidden');
     $('silent-post-btn').classList.toggle('hidden', !room.is_channel);
-    $('silent-post-btn').textContent = state.silentPost ? '🔕' : '🔔';
+    $('silent-post-btn').innerHTML = state.silentPost ? SVG.bellOff : SVG.bell;
     $('silent-post-btn').classList.toggle('active-toggle', state.silentPost);
   }
 }
@@ -689,7 +703,7 @@ function renderMessages(roomId) {
       if (room.sign_messages && state.profilesById[m.user_id]) {
         renderAvatar(av, state.profilesById[m.user_id]);
       } else {
-        renderAvatar(av, { avatar_url: room.avatar_url, avatar_emoji: '📢', avatar_color: '#7c3aed' });
+        renderAvatar(av, { avatar_url: room.avatar_url, fallbackSvg: SVG.megaphone, avatar_color: '#7c3aed' });
       }
     } else {
       renderAvatar(av, state.profilesById[m.user_id] || { avatar_emoji: '👤' });
@@ -721,7 +735,7 @@ function renderMessages(roomId) {
       } else if (m.msg_type === 'voice' || m.msg_type === 'audio') {
         mediaHtml = `<audio class="msg-audio" controls src="${escapeHtml(m.media_url)}"></audio>`;
       } else {
-        mediaHtml = `<a class="file-card" href="${escapeHtml(m.media_url)}" target="_blank" download>📄 ${escapeHtml(m.file_name || 'Файл')}</a>`;
+        mediaHtml = `<a class="file-card" href="${escapeHtml(m.media_url)}" target="_blank" download>${SVG.file} <span>${escapeHtml(m.file_name || 'Файл')}</span></a>`;
       }
     }
 
@@ -731,7 +745,7 @@ function renderMessages(roomId) {
     if (isChan) {
       if (room.show_views !== false) {
         const viewCount = state.viewsByMessage[key]?.size || 1;
-        statusHtml = `<span class="views-badge" title="Уникальные просмотры">👁️ ${viewCount}</span>`;
+        statusHtml = `<span class="views-badge" title="Уникальные просмотры">${SVG.eye} ${viewCount}</span>`;
       }
     } else if (isOut) {
       const isRead = otherReadAt >= new Date(m.created_at).getTime();
@@ -739,9 +753,9 @@ function renderMessages(roomId) {
     }
 
     const canDelete = isOut || admin;
-    const pinBtnHtml = isChan && admin ? `<button class="msg-action-btn" title="Закрепить" onclick="pinChannelMessage('${key}')">📌</button>` : '';
-    const delBtnHtml = canDelete ? `<button class="msg-action-btn" title="Удалить" onclick="deleteMessage('${key}')">🗑️</button>` : '';
-    const silentBadge = m.is_silent ? '<span title="Тихий пост">🔕</span>' : '';
+    const pinBtnHtml = isChan && admin ? `<button class="msg-action-btn" title="Закрепить" onclick="pinChannelMessage('${key}')">${SVG.pin}</button>` : '';
+    const delBtnHtml = canDelete ? `<button class="msg-action-btn" title="Удалить" onclick="deleteMessage('${key}')">${SVG.trash}</button>` : '';
+    const silentBadge = m.is_silent ? `<span title="Тихий пост">${SVG.bellOffSm}</span>` : '';
 
     let reactionsHtml = '';
     if (isChan) {
@@ -964,7 +978,7 @@ $('circle-btn').onclick = async () => {
     $('circle-preview').srcObject = state.circleStream;
     $('circle-send-btn').classList.add('hidden');
     $('circle-record-btn').classList.remove('hidden');
-    $('circle-record-btn').textContent = '● Начать запись';
+    $('circle-record-btn').textContent = 'Начать запись';
     $('circle-timer').textContent = '00:00 / 01:00';
     $('circle-modal').classList.remove('hidden');
   } catch {
@@ -984,7 +998,7 @@ $('circle-record-btn').onclick = () => {
     };
     state.circleRecorder.start();
     state.circleSeconds = 0;
-    $('circle-record-btn').textContent = '■ Стоп';
+    $('circle-record-btn').textContent = 'Стоп';
     state.circleTimer = setInterval(() => {
       state.circleSeconds++;
       const s = String(state.circleSeconds).padStart(2, '0');
@@ -1099,7 +1113,7 @@ function openChannelProfileModal(room) {
   const banner = $('cp-banner');
   banner.style.background = room.banner_url ? `url(${room.banner_url}) center/cover` : (room.banner_color || BANNER_COLORS[0]);
 
-  renderAvatar($('cp-avatar'), { avatar_url: room.avatar_url, avatar_emoji: '📢', avatar_color: '#7c3aed' });
+  renderAvatar($('cp-avatar'), { avatar_url: room.avatar_url, fallbackSvg: SVG.megaphone, avatar_color: '#7c3aed' });
   $('cp-name').textContent = room.name;
   $('cp-handle').textContent = room.channel_username ? '@' + room.channel_username.replace(/^@+/, '') : (room.is_public === false ? 'Приватный канал' : 'Публичный канал');
 
@@ -1118,7 +1132,7 @@ function openChannelProfileModal(room) {
   const subbed = isRoomSubscribed(room.id);
   $('cp-sub-btn').textContent = subbed ? 'Отписаться' : 'Подписаться';
   $('cp-sub-btn').classList.toggle('hidden', getMyRoleInRoom(room) === 'owner');
-  $('cp-mute-btn').textContent = state.mutedChannels.has(room.id) ? '🔕 Вкл. звук' : '🔔 Выкл. звук';
+  $('cp-mute-btn').textContent = state.mutedChannels.has(room.id) ? 'Вкл. звук' : 'Выкл. звук';
   $('cp-open-settings-btn').classList.toggle('hidden', !isChannelAdmin(room));
 
   $('channel-profile-modal').classList.remove('hidden');
@@ -1205,7 +1219,7 @@ function renderChannelSettingsPreviews() {
     : (state.editingChannelBannerColor || BANNER_COLORS[0]);
   renderAvatar($('cs-avatar-preview'), {
     avatar_url: state.editingChannelAvatarUrl,
-    avatar_emoji: '📢',
+    fallbackSvg: SVG.megaphone,
     avatar_color: '#7c3aed'
   });
 }
@@ -1329,7 +1343,7 @@ function renderChannelMembersAdminList(room) {
 
       const kickBtn = document.createElement('button');
       kickBtn.className = 'btn-danger-sm';
-      kickBtn.textContent = '✕';
+      kickBtn.innerHTML = SVG.x;
       kickBtn.onclick = async () => {
         await sb.from('room_members').delete().eq('room_id', room.id).eq('user_id', m.user_id);
         await loadRooms();
@@ -1444,7 +1458,7 @@ function openUserInfoModal(prof) {
   renderAvatar($('ui-avatar'), prof);
   $('ui-name').textContent = prof.display_name || prof.username;
   $('ui-handle').textContent = '@' + prof.username;
-  $('ui-status').textContent = isOnline(prof) ? '🟢 в сети' : '⚫ не в сети';
+  $('ui-status').textContent = isOnline(prof) ? 'в сети' : 'не в сети';
   $('ui-bio').textContent = prof.bio || 'Нет описания';
   $('ui-chat-btn').onclick = () => { $('user-info-modal').classList.add('hidden'); openOrCreateDm(prof.id); };
   $('ui-add-contact-btn').onclick = async () => {
@@ -1476,7 +1490,7 @@ async function loadMfaSettingsUI() {
   const { data } = await sb.auth.mfa.listFactors();
   const verified = (data?.totp || []).find((f) => f.status === 'verified');
   if (verified) {
-    box.innerHTML = `<div>✅ 2FA включена</div><button id="disable-mfa-btn" class="btn-danger">Отключить 2FA</button>`;
+    box.innerHTML = `<div>2FA включена</div><button id="disable-mfa-btn" class="btn-danger">Отключить 2FA</button>`;
     $('disable-mfa-btn').onclick = async () => {
       await sb.auth.mfa.unenroll({ factorId: verified.id });
       await loadMfaSettingsUI();
