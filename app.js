@@ -432,10 +432,14 @@ function renderChatList() {
 
   if (state.filter === 'contacts') {
     const list = Object.values(state.profilesById).filter((p) => {
-      if (p.id === state.user.id) return false;
-      if (state.contacts.length && !state.contacts.includes(p.id) && !state.search) return false;
+      if (p.id === state.user.id || !p.username) return false;
       if (!state.search) return true;
       return (p.display_name || '').toLowerCase().includes(state.search) || (p.username || '').toLowerCase().includes(state.search);
+    });
+    list.sort((a, b) => {
+      const aSaved = state.contacts.includes(a.id) ? 1 : 0;
+      const bSaved = state.contacts.includes(b.id) ? 1 : 0;
+      return bSaved - aSaved;
     });
     list.forEach((p) => {
       const item = document.createElement('div');
@@ -618,11 +622,11 @@ async function loadMessages(roomId) {
 }
 
 async function recordChannelViews(msgIds) {
-  const toInsert = msgIds.filter((id) => !state.myViewedMessages.has(id));
+  const toInsert = msgIds.filter((id) => !state.myViewedMessages.has(String(id)));
   if (!toInsert.length) return;
   const rows = toInsert.map((id) => ({ message_id: id, user_id: state.user.id }));
   await sb.from('message_views').upsert(rows, { onConflict: 'message_id,user_id', ignoreDuplicates: true });
-  toInsert.forEach((id) => state.myViewedMessages.add(id));
+  toInsert.forEach((id) => state.myViewedMessages.add(String(id)));
 }
 
 async function loadChannelMeta(msgIds) {
@@ -633,19 +637,22 @@ async function loadChannelMeta(msgIds) {
   ]);
 
   msgIds.forEach((id) => {
-    state.viewsByMessage[id] = new Set();
-    state.reactionsByMessage[id] = {};
+    const key = String(id);
+    state.viewsByMessage[key] = new Set();
+    state.reactionsByMessage[key] = {};
   });
 
   (views || []).forEach((v) => {
-    if (!state.viewsByMessage[v.message_id]) state.viewsByMessage[v.message_id] = new Set();
-    state.viewsByMessage[v.message_id].add(v.user_id);
+    const key = String(v.message_id);
+    if (!state.viewsByMessage[key]) state.viewsByMessage[key] = new Set();
+    state.viewsByMessage[key].add(v.user_id);
   });
 
   (reacts || []).forEach((r) => {
-    if (!state.reactionsByMessage[r.message_id]) state.reactionsByMessage[r.message_id] = {};
-    if (!state.reactionsByMessage[r.message_id][r.emoji]) state.reactionsByMessage[r.message_id][r.emoji] = new Set();
-    state.reactionsByMessage[r.message_id][r.emoji].add(r.user_id);
+    const key = String(r.message_id);
+    if (!state.reactionsByMessage[key]) state.reactionsByMessage[key] = {};
+    if (!state.reactionsByMessage[key][r.emoji]) state.reactionsByMessage[key][r.emoji] = new Set();
+    state.reactionsByMessage[key][r.emoji].add(r.user_id);
   });
 }
 
@@ -661,6 +668,7 @@ function renderMessages(roomId) {
   let lastDate = '';
 
   msgs.forEach((m) => {
+    const key = String(m.id);
     const dateLbl = formatDateLabel(m.created_at);
     if (dateLbl !== lastDate) {
       lastDate = dateLbl;
@@ -672,7 +680,7 @@ function renderMessages(roomId) {
 
     const isOut = m.user_id === state.user.id;
     const row = document.createElement('div');
-    row.id = `msg-${m.id}`;
+    row.id = `msg-${key}`;
     row.className = 'msg-row ' + (isChan ? 'channel-post' : isOut ? 'out' : 'in');
 
     const av = document.createElement('div');
@@ -722,7 +730,7 @@ function renderMessages(roomId) {
     let statusHtml = '';
     if (isChan) {
       if (room.show_views !== false) {
-        const viewCount = state.viewsByMessage[m.id]?.size || 1;
+        const viewCount = state.viewsByMessage[key]?.size || 1;
         statusHtml = `<span class="views-badge" title="Уникальные просмотры">👁️ ${viewCount}</span>`;
       }
     } else if (isOut) {
@@ -731,18 +739,18 @@ function renderMessages(roomId) {
     }
 
     const canDelete = isOut || admin;
-    const pinBtnHtml = isChan && admin ? `<button class="msg-action-btn" title="Закрепить" onclick="pinChannelMessage('${m.id}')">📌</button>` : '';
-    const delBtnHtml = canDelete ? `<button class="msg-action-btn" title="Удалить" onclick="deleteMessage('${m.id}')">🗑️</button>` : '';
+    const pinBtnHtml = isChan && admin ? `<button class="msg-action-btn" title="Закрепить" onclick="pinChannelMessage('${key}')">📌</button>` : '';
+    const delBtnHtml = canDelete ? `<button class="msg-action-btn" title="Удалить" onclick="deleteMessage('${key}')">🗑️</button>` : '';
     const silentBadge = m.is_silent ? '<span title="Тихий пост">🔕</span>' : '';
 
     let reactionsHtml = '';
     if (isChan) {
-      const msgReacts = state.reactionsByMessage[m.id] || {};
+      const msgReacts = state.reactionsByMessage[key] || {};
       const chips = CHANNEL_REACTIONS.map((emoji) => {
         const usersSet = msgReacts[emoji] || new Set();
         const active = usersSet.has(state.user.id) ? 'active' : '';
         const cnt = usersSet.size;
-        return `<button class="reaction-chip ${active}" onclick="toggleReaction('${m.id}', '${emoji}')">${emoji}${cnt ? ` <span>${cnt}</span>` : ''}</button>`;
+        return `<button class="reaction-chip ${active}" onclick="toggleReaction('${key}', '${emoji}')">${emoji}${cnt ? ` <span>${cnt}</span>` : ''}</button>`;
       }).join('');
       reactionsHtml = `<div class="reactions-bar">${chips}</div>`;
     }
@@ -776,7 +784,8 @@ window.openLightbox = (url) => {
 $('lightbox-close').onclick = () => $('lightbox-modal').classList.add('hidden');
 
 window.toggleReaction = async (msgId, emoji) => {
-  const set = state.reactionsByMessage[msgId]?.[emoji];
+  const key = String(msgId);
+  const set = state.reactionsByMessage[key]?.[emoji];
   if (set && set.has(state.user.id)) {
     await sb.from('message_reactions').delete().eq('message_id', msgId).eq('user_id', state.user.id).eq('emoji', emoji);
   } else {
@@ -789,7 +798,7 @@ window.toggleReaction = async (msgId, emoji) => {
 window.pinChannelMessage = async (msgId) => {
   const room = state.rooms.find((r) => r.id === state.currentRoomId);
   if (!room || !isChannelAdmin(room)) return;
-  const newPinned = room.pinned_message_id === msgId ? null : msgId;
+  const newPinned = String(room.pinned_message_id) === String(msgId) ? null : msgId;
   await sb.from('rooms').update({ pinned_message_id: newPinned }).eq('id', room.id);
   room.pinned_message_id = newPinned;
   await updatePinnedBar(room);
@@ -803,7 +812,7 @@ async function updatePinnedBar(room) {
     return;
   }
   const msgs = state.messagesByRoom[room.id] || [];
-  let pinned = msgs.find((m) => m.id === room.pinned_message_id);
+  let pinned = msgs.find((m) => String(m.id) === String(room.pinned_message_id));
   if (!pinned) {
     const { data } = await sb.from('messages').select('*').eq('id', room.pinned_message_id).maybeSingle();
     pinned = data;
@@ -829,7 +838,7 @@ $('unpin-bar-btn').onclick = () => {
 window.deleteMessage = async (msgId) => {
   await sb.from('messages').delete().eq('id', msgId);
   const msgs = state.messagesByRoom[state.currentRoomId] || [];
-  state.messagesByRoom[state.currentRoomId] = msgs.filter((m) => m.id !== msgId);
+  state.messagesByRoom[state.currentRoomId] = msgs.filter((m) => String(m.id) !== String(msgId));
   renderMessages(state.currentRoomId);
 };
 
@@ -1018,7 +1027,10 @@ async function openOrCreateDm(otherId) {
     created_by: state.user.id
   }).select().single();
 
-  if (error || !room) return;
+  if (error || !room) {
+    showToast('Ошибка', error?.message || 'Не удалось создать чат');
+    return;
+  }
   await sb.from('room_members').insert([
     { room_id: room.id, user_id: state.user.id, role: 'member' },
     { room_id: room.id, user_id: otherId, role: 'member' }
@@ -1085,7 +1097,6 @@ $('chat-header-info').onclick = () => {
 
 function openChannelProfileModal(room) {
   const banner = $('cp-banner');
-  banner.style.backgroundImage = room.banner_url ? `url(${room.banner_url})` : '';
   banner.style.background = room.banner_url ? `url(${room.banner_url}) center/cover` : (room.banner_color || BANNER_COLORS[0]);
 
   renderAvatar($('cp-avatar'), { avatar_url: room.avatar_url, avatar_emoji: '📢', avatar_color: '#7c3aed' });
@@ -1098,7 +1109,7 @@ function openChannelProfileModal(room) {
 
   const msgs = state.messagesByRoom[room.id] || [];
   let totalViews = 0;
-  msgs.forEach((m) => { totalViews += state.viewsByMessage[m.id]?.size || 1; });
+  msgs.forEach((m) => { totalViews += state.viewsByMessage[String(m.id)]?.size || 1; });
 
   $('cp-stat-posts').textContent = msgs.length;
   $('cp-stat-views').textContent = totalViews;
@@ -1350,7 +1361,7 @@ function renderChannelStatsTab(room) {
   const subs = (state.roomMembersByRoom[room.id] || []).length;
   const msgs = state.messagesByRoom[room.id] || [];
   let totalViews = 0;
-  msgs.forEach((m) => { totalViews += state.viewsByMessage[m.id]?.size || 1; });
+  msgs.forEach((m) => { totalViews += state.viewsByMessage[String(m.id)]?.size || 1; });
   $('st-subs').textContent = subs;
   $('st-posts').textContent = msgs.length;
   $('st-views').textContent = totalViews;
