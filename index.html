@@ -1,624 +1,587 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="purple">
+<html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="app-version" content="0.0.27" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trebs Chat</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23000000'/%3E%3Cpath d='M16 17h32v8H36v23h-8V25H16v-8zm20 18c5.5 0 10-3 12-7.5v8.5c-2.5 3.5-7 5.5-12 5.5v-6.5z' fill='%23ffffff'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23000000'/%3E%3Cpath d='M18 16h28v7H35.5v10.5c3-2.5 6.2-3.5 9.5-3.5v6.5c-3.8 0-6.8 1.3-9.5 4V48h-7V23H18v-7z' fill='%23ffffff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body>
-  <div id="toast-container" class="toast-container"></div>
-
-  <div id="call-mini-bar" class="call-mini-bar hidden">
-    <div class="call-mini-info" id="call-mini-restore">
-      <span class="call-mini-dot"></span>
-      <span id="call-mini-name">Звонок</span>
-      <span id="call-mini-timer">00:00</span>
-    </div>
-    <div class="call-mini-actions">
-      <button class="icon-btn-sm" id="mini-mute-btn" title="Микрофон">
-        <svg class="ui-svg" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-      </button>
-      <button class="btn-danger-sm" id="mini-hangup-btn" title="Завершить">
-        <svg class="ui-svg" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-      </button>
-    </div>
-  </div>
+<body data-theme="purple">
 
   <div id="auth-screen" class="auth-screen">
     <div class="auth-card">
-      <div class="auth-brand">
+      <div class="auth-logo">
         <div class="brand-badge">
-          <svg class="brand-svg" width="32" height="32" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M16 16h32v8H36v24h-8V24H16v-8zm20 18c5.5 0 10-3 12-7.5v8.5c-2.5 3.5-7 5.5-12 5.5v-6.5z" fill="currentColor"/>
+          <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
+            <path d="M16 14h32v8H36v11c3.5-2.8 7-4 11-4v7.5c-4.4 0-7.8 1.5-11 4.5V50h-8V22H16v-8z" fill="#ffffff"/>
           </svg>
         </div>
-        <h1>Trebs Chat</h1>
-        <p class="auth-subtitle">Web3-мессенджер с TREB Coin и MILE Coin</p>
+        <div>
+          <h1>Trebs Chat</h1>
+          <p class="muted">Мессенджер с TREB Coin и MILE Coin</p>
+        </div>
       </div>
 
-      <div id="auth-tabs" class="auth-tabs">
-        <button class="auth-tab active" data-tab="login">Вход</button>
-        <button class="auth-tab" data-tab="register">Регистрация</button>
+      <div class="auth-tabs">
+        <button id="tab-login" class="auth-tab active" type="button">Вход</button>
+        <button id="tab-register" class="auth-tab" type="button">Регистрация</button>
       </div>
 
       <form id="auth-form" class="auth-form">
-        <div class="field">
-          <label>Email</label>
-          <input type="email" id="auth-email" placeholder="you@example.com" required />
+        <div id="register-fields" class="hidden">
+          <label class="field-label">Имя</label>
+          <input id="auth-display-name" type="text" placeholder="Ваше имя">
+          <label class="field-label">Юзернейм</label>
+          <input id="auth-username" type="text" placeholder="@User">
         </div>
-        <div class="field">
-          <label>Пароль</label>
-          <input type="password" id="auth-password" placeholder="Минимум 6 символов" required minlength="6" />
-        </div>
-        <button type="submit" id="auth-submit-btn" class="btn-primary">Войти</button>
+        <label class="field-label">Email</label>
+        <input id="auth-email" type="email" placeholder="name@example.com" required>
+        <label class="field-label">Пароль</label>
+        <input id="auth-password" type="password" placeholder="Минимум 6 символов" required>
+        <button id="auth-submit-btn" class="primary-btn" type="submit">Войти</button>
       </form>
 
-      <div id="auth-mfa-box" class="auth-mfa-box hidden">
-        <p>Введите 6-значный код из приложения-аутентификатора</p>
-        <input type="text" id="auth-mfa-code" maxlength="6" placeholder="000000" />
-        <button id="auth-mfa-submit" class="btn-primary">Подтвердить</button>
+      <div id="mfa-verify-box" class="hidden">
+        <label class="field-label">Код двухфакторной защиты (2FA)</label>
+        <input id="mfa-login-code" type="text" maxlength="6" placeholder="000000">
+        <button id="mfa-verify-btn" class="primary-btn" type="button">Подтвердить вход</button>
       </div>
 
-      <div id="auth-username-box" class="auth-mfa-box hidden">
-        <p>Придумайте уникальный @username</p>
-        <input type="text" id="setup-username" placeholder="@User" />
-        <input type="text" id="setup-display-name" placeholder="Отображаемое имя" />
-        <button id="save-username-btn" class="btn-primary">Создать профиль</button>
-      </div>
-
-      <div id="auth-status" class="auth-status"></div>
+      <p id="auth-error" class="error-text"></p>
     </div>
   </div>
 
-  <div id="app-shell" class="app-shell hidden">
-    <aside id="sidebar" class="sidebar">
+  <div id="app-screen" class="app-screen hidden">
+    <aside class="sidebar">
       <div class="sidebar-header">
         <div class="brand-row">
-          <div class="brand-logo">
-            <svg class="brand-svg" width="20" height="20" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M16 16h32v8H36v24h-8V24H16v-8zm20 18c5.5 0 10-3 12-7.5v8.5c-2.5 3.5-7 5.5-12 5.5v-6.5z" fill="currentColor"/>
+          <div class="brand-badge small">
+            <svg width="18" height="18" viewBox="0 0 64 64" fill="none">
+              <path d="M16 14h32v8H36v11c3.5-2.8 7-4 11-4v7.5c-4.4 0-7.8 1.5-11 4.5V50h-8V22H16v-8z" fill="#ffffff"/>
             </svg>
           </div>
           <span class="brand-title">Trebs Chat</span>
         </div>
-        <div class="sidebar-header-actions">
-          <button id="notif-perm-btn" class="icon-btn" title="Уведомления">
-            <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <div class="header-actions">
+          <button id="notif-btn" class="icon-btn" type="button" title="Уведомления">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
           </button>
-          <button id="new-chat-btn" class="icon-btn" title="Новый чат или канал">
-            <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
+          <button id="new-chat-btn" class="icon-btn" type="button" title="Новый чат, группа или канал">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
           </button>
         </div>
       </div>
 
       <div class="search-wrap">
-        <svg class="search-icon ui-svg" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input type="text" id="search-input" placeholder="Поиск чатов и контактов..." />
+        <span class="search-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+        </span>
+        <input id="search-input" type="text" placeholder="Поиск чатов и контактов...">
       </div>
 
-      <div class="filter-pills">
-        <button class="pill active" data-filter="all">Все чаты</button>
-        <button class="pill" data-filter="dm">Личные</button>
-        <button class="pill" data-filter="group">Группы</button>
-        <button class="pill" data-filter="channel">Каналы</button>
-        <button class="pill" data-filter="contacts">Контакты</button>
+      <div class="filter-tabs">
+        <button class="filter-tab active" data-filter="all" type="button">Все чаты</button>
+        <button class="filter-tab" data-filter="dm" type="button">Личные</button>
+        <button class="filter-tab" data-filter="group" type="button">Группы</button>
+        <button class="filter-tab" data-filter="channel" type="button">Каналы</button>
+        <button class="filter-tab" data-filter="contacts" type="button">Контакты</button>
       </div>
 
       <div id="chat-list" class="chat-list"></div>
 
       <div class="sidebar-footer">
         <div class="wallet-bar">
-          <div class="coin-box">
-            <span class="coin-label">TREB COIN</span>
-            <span id="treb-balance" class="coin-val">0.00</span>
-          </div>
-          <div class="coin-box">
-            <span class="coin-label">MILE COIN</span>
-            <span id="mile-balance" class="coin-val">0.00</span>
+          <div class="wallet-metrics">
+            <div class="coin-col">
+              <span class="coin-label">TREB COIN</span>
+              <span id="treb-balance" class="coin-val">0.00</span>
+            </div>
+            <div class="coin-col">
+              <span class="coin-label">MILE COIN</span>
+              <span id="mile-balance" class="coin-val">0.00</span>
+            </div>
           </div>
           <div class="wallet-actions">
-            <button id="exchange-btn" class="icon-btn-sm" title="Обменять MILE на TREB">
-              <svg class="ui-svg" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+            <button id="exchange-btn" class="icon-btn" type="button" title="Обменять MILE Coin на TREB Coin">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="17 1 21 5 17 9"/>
+                <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                <polyline points="7 23 3 19 7 15"/>
+                <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+              </svg>
             </button>
-            <button id="metamask-btn" class="icon-btn-sm" title="Web3 кошелёк">
-              <svg class="ui-svg" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+            <button id="wallet-btn" class="icon-btn" type="button" title="Кошелёк и переводы">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/>
+                <path d="M16 3H6a2 2 0 0 0-2 2v2h16V5a2 2 0 0 0-2-2z"/>
+                <circle cx="17" cy="14" r="1.5"/>
+              </svg>
             </button>
           </div>
         </div>
 
         <div class="profile-bar">
           <div id="my-profile-trigger" class="my-profile-trigger">
-            <div id="my-avatar" class="avatar-sm"></div>
+            <div id="my-avatar" class="avatar"></div>
             <div class="my-meta">
-              <div id="my-display-name" class="my-name">User</div>
-              <div id="my-username" class="my-handle">@User</div>
+              <div id="my-name" class="my-name">Пользователь</div>
+              <div id="my-username" class="my-username">@User</div>
             </div>
           </div>
-          <span id="app-ver-badge" class="app-ver-badge">0.0.27</span>
-          <button id="settings-btn" class="icon-btn" title="Настройки">
-            <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
+          <div class="profile-right">
+            <span id="app-version" class="version-badge">0.0.28</span>
+            <button id="settings-btn" class="icon-btn" type="button" title="Настройки">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </aside>
 
-    <main id="chat-main" class="chat-main">
-      <header class="chat-header">
-        <div class="chat-header-left">
-          <button id="mobile-back-btn" class="icon-btn mobile-only" title="Назад">
-            <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
-          </button>
+    <main class="chat-main">
+      <div id="empty-state" class="empty-state">
+        <div class="empty-card">
+          <div class="brand-badge large">
+            <svg width="32" height="32" viewBox="0 0 64 64" fill="none">
+              <path d="M16 14h32v8H36v11c3.5-2.8 7-4 11-4v7.5c-4.4 0-7.8 1.5-11 4.5V50h-8V22H16v-8z" fill="#ffffff"/>
+            </svg>
+          </div>
+          <h2>Выберите чат</h2>
+          <p class="muted">Откройте переписку слева или создайте новый чат, группу или канал.</p>
+        </div>
+      </div>
+
+      <div id="active-chat" class="active-chat hidden">
+        <header class="chat-header">
           <div id="chat-header-info" class="chat-header-info">
-            <div id="chat-header-avatar" class="avatar-md"></div>
+            <div id="chat-avatar" class="avatar"></div>
             <div>
-              <div id="chat-header-title" class="chat-title">Новости Trebs Chat</div>
-              <div id="chat-header-sub" class="chat-sub">Официальный канал новостей</div>
+              <div id="chat-title" class="chat-title">Чат</div>
+              <div id="chat-subtitle" class="chat-subtitle">Статус</div>
             </div>
           </div>
-        </div>
-        <div class="chat-header-actions">
-          <button id="channel-settings-header-btn" class="icon-btn hidden" title="Настройки канала">
-            <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>
-          </button>
-          <button id="transfer-btn" class="icon-btn" title="Перевести TREB Coin">
-            <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>
-          </button>
-          <button id="call-audio-btn" class="icon-btn hidden" title="Аудиозвонок">
-            <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-          </button>
-          <button id="call-video-btn" class="icon-btn hidden" title="Видеозвонок">
-            <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
-          </button>
-          <button id="delete-chat-btn" class="icon-btn hidden" title="Удалить чат">
-            <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
-          </button>
-        </div>
-      </header>
 
-      <div id="pinned-bar" class="pinned-bar hidden">
-        <div id="pinned-bar-content" class="pinned-bar-content">
-          <span class="pinned-icon">
-            <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="12" x2="12" y1="17" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
-          </span>
-          <div class="pinned-text-wrap">
+          <div class="chat-header-actions">
+            <button id="channel-settings-btn" class="icon-btn hidden" type="button" title="Управление каналом">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="21" x2="4" y2="14"/>
+                <line x1="4" y1="10" x2="4" y2="3"/>
+                <line x1="12" y1="21" x2="12" y2="12"/>
+                <line x1="12" y1="8" x2="12" y2="3"/>
+                <line x1="20" y1="21" x2="20" y2="16"/>
+                <line x1="20" y1="12" x2="20" y2="3"/>
+                <line x1="1" y1="14" x2="7" y2="14"/>
+                <line x1="9" y1="8" x2="15" y2="8"/>
+                <line x1="17" y1="16" x2="23" y2="16"/>
+              </svg>
+            </button>
+            <button id="channel-profile-btn" class="icon-btn hidden" type="button" title="Профиль канала">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="16" x2="12" y2="12"/>
+                <line x1="12" y1="8" x2="12.01" y2="8"/>
+              </svg>
+            </button>
+            <button id="add-contact-btn" class="icon-btn hidden" type="button" title="Добавить в контакты">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                <circle cx="8.5" cy="7" r="4"/>
+                <line x1="20" y1="8" x2="20" y2="14"/>
+                <line x1="23" y1="11" x2="17" y2="11"/>
+              </svg>
+            </button>
+            <button id="call-btn" class="icon-btn hidden" type="button" title="Аудиозвонок">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+              </svg>
+            </button>
+            <button id="video-call-btn" class="icon-btn hidden" type="button" title="Видеозвонок">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="23 7 16 12 23 17 23 7"/>
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+              </svg>
+            </button>
+            <button id="delete-chat-btn" class="icon-btn danger-hover hidden" type="button" title="Удалить чат">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <path d="M10 11v6"/>
+                <path d="M14 11v6"/>
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div id="pinned-bar" class="pinned-bar hidden">
+          <div id="pinned-jump" class="pinned-jump">
             <span class="pinned-label">Закреплённое сообщение</span>
-            <span id="pinned-preview" class="pinned-preview">...</span>
+            <span id="pinned-preview" class="pinned-preview"></span>
           </div>
+          <button id="unpin-btn" class="icon-btn small hidden" type="button" title="Открепить">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
         </div>
-        <button id="unpin-bar-btn" class="icon-btn-sm hidden" title="Открепить">
-          <svg class="ui-svg" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
-      </div>
 
-      <div id="messages-area" class="messages-area"></div>
+        <div id="messages-area" class="messages-area">
+          <div id="messages-list" class="messages-list"></div>
+        </div>
 
-      <div id="voice-recording-bar" class="voice-recording-bar hidden">
-        <span class="rec-dot"></span>
-        <span id="voice-rec-timer">00:00</span>
-        <span class="rec-hint">Идёт запись голосового сообщения...</span>
-        <button id="voice-cancel-btn" class="btn-secondary-sm">Отмена</button>
-        <button id="voice-send-btn" class="btn-primary-sm">Отправить</button>
-      </div>
+        <div id="composer" class="composer">
+          <input id="file-input" type="file" class="hidden">
+          <button id="attach-btn" class="icon-btn" type="button" title="Прикрепить файл">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+            </svg>
+          </button>
+          <button id="voice-btn" class="icon-btn" type="button" title="Голосовое сообщение">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+              <line x1="8" y1="23" x2="16" y2="23"/>
+            </svg>
+          </button>
+          <button id="video-note-btn" class="icon-btn" type="button" title="Видео-кружок">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+          <button id="silent-post-btn" class="icon-btn hidden" type="button" title="Публикация без звука">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+          </button>
+          <textarea id="msg-input" rows="1" placeholder="Сообщение..."></textarea>
+          <button id="send-btn" class="send-btn" type="button" title="Отправить">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"/>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+          </button>
+        </div>
 
-      <div id="channel-readonly-bar" class="channel-readonly-bar hidden">
-        <span id="channel-readonly-text">Только администраторы могут публиковать посты</span>
-        <div class="channel-readonly-actions">
-          <button id="channel-sub-toggle-btn" class="btn-primary-sm">Подписаться</button>
-          <button id="channel-mute-toggle-btn" class="btn-secondary-sm" title="Уведомления"></button>
+        <div id="channel-readonly-bar" class="channel-readonly-bar hidden">
+          <span id="channel-readonly-text">Только администраторы могут публиковать посты</span>
+          <button id="channel-sub-toggle-bar" class="primary-btn small" type="button">Подписаться</button>
         </div>
       </div>
-
-      <form id="input-area" class="input-area">
-        <input type="file" id="file-upload-input" class="hidden" />
-        <button type="button" id="attach-btn" class="icon-btn" title="Прикрепить файл">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-        </button>
-        <button type="button" id="voice-btn" class="icon-btn" title="Голосовое сообщение">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-        </button>
-        <button type="button" id="circle-btn" class="icon-btn" title="Видеокружочек">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-        <button type="button" id="silent-post-btn" class="icon-btn hidden" title="Тихий пост (без уведомления)"></button>
-        <input type="text" id="message-input" placeholder="Сообщение..." autocomplete="off" />
-        <button type="submit" id="send-btn" class="send-btn" title="Отправить">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>
-        </button>
-      </form>
     </main>
-  </div>
-
-  <div id="profile-modal" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>Мой профиль</h3>
-        <button class="modal-close" data-close="profile-modal" title="Закрыть">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div id="profile-banner-preview" class="banner-preview"></div>
-        <div class="banner-controls">
-          <div id="banner-color-swatches" class="color-swatches"></div>
-          <label class="btn-secondary-sm upload-lbl">
-            Фото баннера
-            <input type="file" id="banner-upload-input" accept="image/*" class="hidden" />
-          </label>
-          <button type="button" id="banner-clear-btn" class="btn-secondary-sm">Сбросить</button>
-        </div>
-
-        <div class="avatar-upload-row">
-          <div id="profile-avatar-preview" class="avatar-lg"></div>
-          <div class="avatar-upload-btns">
-            <label class="btn-secondary-sm upload-lbl">
-              Свое фото
-              <input type="file" id="avatar-upload-input" accept="image/*" class="hidden" />
-            </label>
-            <button type="button" id="avatar-clear-btn" class="btn-secondary-sm">Удалить фото</button>
-          </div>
-        </div>
-
-        <div class="field">
-          <label>Имя</label>
-          <input type="text" id="edit-display-name" placeholder="Ваше имя" />
-        </div>
-        <div class="field">
-          <label>@username</label>
-          <input type="text" id="edit-username" placeholder="@User" />
-        </div>
-        <div class="field">
-          <label>О себе</label>
-          <textarea id="edit-bio" rows="2" placeholder="Расскажите о себе..."></textarea>
-        </div>
-        <div class="field">
-          <label>Web3-кошелёк</label>
-          <input type="text" id="edit-wallet" placeholder="0x..." readonly />
-        </div>
-        <button id="save-profile-btn" class="btn-primary">Сохранить профиль</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="user-info-modal" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>Профиль</h3>
-        <button class="modal-close" data-close="user-info-modal" title="Закрыть">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div id="ui-banner" class="banner-preview"></div>
-        <div class="ui-top-row">
-          <div id="ui-avatar" class="avatar-lg"></div>
-          <div>
-            <div id="ui-name" class="ui-name">User</div>
-            <div id="ui-handle" class="ui-handle">@User</div>
-            <div id="ui-status" class="ui-status">не в сети</div>
-          </div>
-        </div>
-        <p id="ui-bio" class="ui-bio"></p>
-        <div class="ui-actions">
-          <button id="ui-chat-btn" class="btn-primary">Написать</button>
-          <button id="ui-add-contact-btn" class="btn-secondary">В контакты</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="channel-profile-modal" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>Информация о канале</h3>
-        <button class="modal-close" data-close="channel-profile-modal" title="Закрыть">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div id="cp-banner" class="banner-preview"></div>
-        <div class="ui-top-row">
-          <div id="cp-avatar" class="avatar-lg"></div>
-          <div>
-            <div id="cp-name" class="ui-name">Канал</div>
-            <div id="cp-handle" class="ui-handle">@channel</div>
-            <div id="cp-subs-count" class="ui-status">0 подписчиков</div>
-          </div>
-        </div>
-        <p id="cp-desc" class="ui-bio"></p>
-        <div class="cp-stats-row">
-          <div class="cp-stat-box">
-            <span class="cp-stat-val" id="cp-stat-posts">0</span>
-            <span class="cp-stat-lbl">Постов</span>
-          </div>
-          <div class="cp-stat-box">
-            <span class="cp-stat-val" id="cp-stat-views">0</span>
-            <span class="cp-stat-lbl">Просмотров</span>
-          </div>
-          <div class="cp-stat-box">
-            <span class="cp-stat-val" id="cp-stat-type">Публичный</span>
-            <span class="cp-stat-lbl">Тип</span>
-          </div>
-        </div>
-        <div class="ui-actions">
-          <button id="cp-sub-btn" class="btn-primary">Подписаться</button>
-          <button id="cp-mute-btn" class="btn-secondary">Уведомления</button>
-          <button id="cp-open-settings-btn" class="btn-secondary hidden">Настройки канала</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="channel-settings-modal" class="modal hidden">
-    <div class="modal-card modal-card-lg">
-      <div class="modal-header">
-        <h3>Настройки канала</h3>
-        <button class="modal-close" data-close="channel-settings-modal" title="Закрыть">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="cs-tabs">
-          <button class="cs-tab active" data-cs-tab="general">Основное</button>
-          <button class="cs-tab" data-cs-tab="admins">Админы и участники</button>
-          <button class="cs-tab" data-cs-tab="stats">Статистика</button>
-        </div>
-
-        <div id="cs-tab-general" class="cs-panel">
-          <div id="cs-banner-preview" class="banner-preview"></div>
-          <div class="banner-controls">
-            <div id="cs-banner-swatches" class="color-swatches"></div>
-            <label class="btn-secondary-sm upload-lbl">
-              Фото баннера
-              <input type="file" id="cs-banner-upload" accept="image/*" class="hidden" />
-            </label>
-            <button type="button" id="cs-banner-clear" class="btn-secondary-sm">Сбросить</button>
-          </div>
-
-          <div class="avatar-upload-row">
-            <div id="cs-avatar-preview" class="avatar-lg"></div>
-            <div class="avatar-upload-btns">
-              <label class="btn-secondary-sm upload-lbl">
-                Аватар канала
-                <input type="file" id="cs-avatar-upload" accept="image/*" class="hidden" />
-              </label>
-              <button type="button" id="cs-avatar-clear" class="btn-secondary-sm">Удалить фото</button>
-            </div>
-          </div>
-
-          <div class="field">
-            <label>Название канала</label>
-            <input type="text" id="cs-name" placeholder="Название" />
-          </div>
-          <div class="field">
-            <label>Короткая ссылка (@username)</label>
-            <input type="text" id="cs-username" placeholder="@trebs_news" />
-          </div>
-          <div class="field">
-            <label>Описание</label>
-            <textarea id="cs-desc" rows="2" placeholder="О чём этот канал..."></textarea>
-          </div>
-
-          <div class="cs-toggles">
-            <label class="toggle-row">
-              <span>Публичный канал</span>
-              <input type="checkbox" id="cs-is-public" checked />
-            </label>
-            <label class="toggle-row">
-              <span>Подписывать посты именем автора</span>
-              <input type="checkbox" id="cs-sign-messages" />
-            </label>
-            <label class="toggle-row">
-              <span>Показывать счётчик просмотров</span>
-              <input type="checkbox" id="cs-show-views" checked />
-            </label>
-          </div>
-
-          <div class="cs-footer-btns">
-            <button id="cs-save-btn" class="btn-primary">Сохранить настройки</button>
-            <button id="cs-delete-channel-btn" class="btn-danger hidden">Удалить канал</button>
-          </div>
-        </div>
-
-        <div id="cs-tab-admins" class="cs-panel hidden">
-          <div class="field-row">
-            <input type="text" id="cs-add-admin-input" placeholder="Назначить админа по @User..." />
-            <button id="cs-add-admin-btn" class="btn-primary-sm">Назначить</button>
-          </div>
-          <div id="cs-members-list" class="cs-members-list"></div>
-        </div>
-
-        <div id="cs-tab-stats" class="cs-panel hidden">
-          <div class="stats-grid">
-            <div class="stat-card">
-              <div class="stat-val" id="st-subs">0</div>
-              <div class="stat-lbl">Подписчиков</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-val" id="st-posts">0</div>
-              <div class="stat-lbl">Публикаций</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-val" id="st-views">0</div>
-              <div class="stat-lbl">Всего просмотров</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-val" id="st-avg">0</div>
-              <div class="stat-lbl">Средний охват</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
 
   <div id="settings-modal" class="modal hidden">
     <div class="modal-card">
-      <div class="modal-header">
+      <div class="modal-head">
         <h3>Настройки</h3>
-        <button class="modal-close" data-close="settings-modal" title="Закрыть">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
+        <button class="modal-close" data-close="settings-modal" type="button">✕</button>
       </div>
       <div class="modal-body">
-        <div class="section-lbl">ОФОРМЛЕНИЕ</div>
-        <div class="themes-grid">
-          <button class="theme-chip" data-theme="purple">🟣 Фиолетовая</button>
-          <button class="theme-chip" data-theme="blue">🔵 Синяя</button>
-          <button class="theme-chip" data-theme="red">🔴 Красная</button>
-          <button class="theme-chip" data-theme="green">🟢 Зелёная</button>
-          <button class="theme-chip" data-theme="black">⚫ Чёрная</button>
-          <button class="theme-chip" data-theme="light">⚪ Светлая</button>
+        <label class="field-label">Оформление</label>
+        <div class="theme-grid">
+          <button class="theme-chip" data-theme="purple" type="button">🟣 Фиолетовая</button>
+          <button class="theme-chip" data-theme="blue" type="button">🔵 Синяя</button>
+          <button class="theme-chip" data-theme="red" type="button">🔴 Красная</button>
+          <button class="theme-chip" data-theme="green" type="button">🟢 Зелёная</button>
+          <button class="theme-chip" data-theme="black" type="button">⚫ Чёрная</button>
+          <button class="theme-chip" data-theme="light" type="button">⚪ Светлая</button>
         </div>
 
-        <div class="section-lbl">СМЕНА EMAIL</div>
-        <div class="field-row">
-          <input type="email" id="new-email-input" placeholder="new@example.com" />
-          <button id="change-email-btn" class="btn-secondary">Обновить</button>
+        <label class="field-label">Профиль</label>
+        <input id="set-display-name" type="text" placeholder="Отображаемое имя">
+        <textarea id="set-bio" rows="2" placeholder="О себе..."></textarea>
+        <div class="row-gap">
+          <input id="set-avatar-file" type="file" accept="image/*" class="hidden">
+          <button id="set-avatar-btn" class="secondary-btn" type="button">Загрузить аватар</button>
+          <input id="set-banner-file" type="file" accept="image/*" class="hidden">
+          <button id="set-banner-btn" class="secondary-btn" type="button">Загрузить баннер</button>
+        </div>
+        <div class="row-gap">
+          <label class="color-pick">Цвет аватара <input id="set-avatar-color" type="color"></label>
+          <label class="color-pick">Цвет баннера <input id="set-banner-color" type="color"></label>
+        </div>
+        <button id="save-profile-btn" class="primary-btn" type="button">Сохранить профиль</button>
+
+        <label class="field-label">Смена Email</label>
+        <div class="row-gap">
+          <input id="set-new-email" type="email" placeholder="new@example.com">
+          <button id="update-email-btn" class="secondary-btn" type="button">Обновить</button>
         </div>
 
-        <div class="section-lbl">ДВУХФАКТОРНАЯ ЗАЩИТА (2FA)</div>
-        <div id="mfa-status-box" class="mfa-box"></div>
-
-        <button id="logout-btn" class="btn-danger" style="margin-top: 16px;">Выйти из аккаунта</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="new-chat-modal" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>Создать чат или канал</h3>
-        <button class="modal-close" data-close="new-chat-modal" title="Закрыть">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="field">
-          <label>Личный чат по @username</label>
-          <div class="field-row">
-            <input type="text" id="dm-username-input" placeholder="@User" />
-            <button id="start-dm-btn" class="btn-primary-sm">Открыть</button>
+        <label class="field-label">Двухфакторная защита (2FA)</label>
+        <div id="mfa-box" class="mfa-box">
+          <div id="mfa-status-text" class="muted">Проверка статуса...</div>
+          <div id="mfa-qr-wrap" class="hidden">
+            <img id="mfa-qr-img" class="mfa-qr" alt="QR">
+            <input id="mfa-enroll-code" type="text" maxlength="6" placeholder="Код из приложения">
+            <button id="mfa-confirm-btn" class="primary-btn" type="button">Подтвердить (+100 MILE Coin)</button>
           </div>
+          <button id="mfa-enable-btn" class="primary-btn hidden" type="button">Подключить 2FA (+100 MILE Coin)</button>
+          <button id="mfa-disable-btn" class="danger-btn hidden" type="button">Отключить 2FA</button>
         </div>
-        <hr class="modal-sep" />
-        <div class="field">
-          <label>Создать группу или канал</label>
-          <input type="text" id="new-room-name" placeholder="Название группы или канала" />
-          <textarea id="new-room-desc" rows="2" placeholder="Описание (для канала)" style="margin-top: 8px;"></textarea>
-          <label class="toggle-row" style="margin-top: 8px;">
-            <span>Создать как канал (посты только от админов)</span>
-            <input type="checkbox" id="new-room-is-channel" />
-          </label>
-          <button id="create-room-btn" class="btn-primary" style="margin-top: 10px;">Создать</button>
-        </div>
+
+        <button id="logout-btn" class="danger-btn full-width" type="button">Выйти из аккаунта</button>
       </div>
     </div>
   </div>
 
-  <div id="transfer-modal" class="modal hidden">
+  <div id="wallet-modal" class="modal hidden">
     <div class="modal-card">
-      <div class="modal-header">
-        <h3>Перевод TREB Coin</h3>
-        <button class="modal-close" data-close="transfer-modal" title="Закрыть">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
+      <div class="modal-head">
+        <h3>Кошелёк</h3>
+        <button class="modal-close" data-close="wallet-modal" type="button">✕</button>
       </div>
       <div class="modal-body">
-        <div class="field">
-          <label>Получатель (@username)</label>
-          <input type="text" id="transfer-to" placeholder="@User" />
+        <div class="wallet-summary">
+          <div><span class="muted">TREB Coin</span><strong id="wallet-treb">0.00</strong></div>
+          <div><span class="muted">MILE Coin</span><strong id="wallet-mile">0.00</strong></div>
         </div>
-        <div class="field">
-          <label>Сумма TREB Coin</label>
-          <input type="number" id="transfer-amount" step="0.01" min="0.01" placeholder="10.00" />
-        </div>
-        <button id="confirm-transfer-btn" class="btn-primary">Отправить</button>
+        <label class="field-label">Адрес кошелька</label>
+        <div id="wallet-address" class="code-box"></div>
+        <label class="field-label">Перевод TREB Coin</label>
+        <input id="transfer-to" type="text" placeholder="@User">
+        <input id="transfer-amount" type="number" step="0.01" min="0.01" placeholder="Сумма TREB Coin">
+        <button id="transfer-send-btn" class="primary-btn" type="button">Отправить</button>
+        <p id="wallet-msg" class="muted"></p>
       </div>
     </div>
   </div>
 
   <div id="exchange-modal" class="modal hidden">
     <div class="modal-card">
-      <div class="modal-header">
+      <div class="modal-head">
         <h3>Обмен MILE Coin → TREB Coin</h3>
-        <button class="modal-close" data-close="exchange-modal" title="Закрыть">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
+        <button class="modal-close" data-close="exchange-modal" type="button">✕</button>
       </div>
       <div class="modal-body">
-        <p class="hint">Курс: 1 MILE Coin = 25 TREB Coin</p>
-        <div class="field">
-          <label>Количество MILE Coin</label>
-          <input type="number" id="exchange-amount" step="0.01" min="0.01" placeholder="1.00" />
-        </div>
-        <button id="confirm-exchange-btn" class="btn-primary">Обменять</button>
+        <p>Курс: <strong>1 MILE Coin = 25 TREB Coin</strong></p>
+        <label class="field-label">Количество MILE Coin</label>
+        <input id="exchange-amount" type="number" step="0.01" min="0.01" placeholder="1.00">
+        <button id="exchange-confirm-btn" class="primary-btn" type="button">Обменять</button>
+        <p id="exchange-msg" class="muted"></p>
       </div>
     </div>
   </div>
 
-  <div id="circle-modal" class="modal hidden">
-    <div class="modal-card circle-card">
-      <div class="modal-header">
-        <h3>Видеокружочек</h3>
-        <button class="modal-close" id="circle-close-btn" title="Закрыть">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
+  <div id="new-chat-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Создать</h3>
+        <button class="modal-close" data-close="new-chat-modal" type="button">✕</button>
       </div>
-      <div class="modal-body center-col">
-        <div class="circle-preview-wrap">
-          <video id="circle-preview" autoplay muted playsinline></video>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button class="create-tab active" data-ctype="dm" type="button">Личный чат</button>
+          <button class="create-tab" data-ctype="group" type="button">Группа</button>
+          <button class="create-tab" data-ctype="channel" type="button">Канал</button>
         </div>
-        <div id="circle-timer" class="circle-timer">00:00 / 01:00</div>
-        <div class="circle-btns">
-          <button id="circle-record-btn" class="btn-primary">Начать запись</button>
-          <button id="circle-send-btn" class="btn-primary hidden">Отправить</button>
+
+        <div id="create-dm-form">
+          <label class="field-label">Юзернейм собеседника</label>
+          <input id="dm-username" type="text" placeholder="@User">
+          <button id="create-dm-btn" class="primary-btn" type="button">Начать чат</button>
+        </div>
+
+        <div id="create-group-form" class="hidden">
+          <label class="field-label">Название группы</label>
+          <input id="group-name" type="text" placeholder="Например: Команда">
+          <label class="field-label">Участники через запятую</label>
+          <input id="group-members" type="text" placeholder="@User, @User2">
+          <button id="create-group-btn" class="primary-btn" type="button">Создать группу</button>
+        </div>
+
+        <div id="create-channel-form" class="hidden">
+          <label class="field-label">Название канала</label>
+          <input id="channel-name" type="text" placeholder="Название канала">
+          <label class="field-label">Ссылка канала</label>
+          <input id="channel-username" type="text" placeholder="@channel_name">
+          <label class="field-label">Описание</label>
+          <textarea id="channel-desc" rows="2" placeholder="О чём этот канал..."></textarea>
+          <label class="check-row"><input id="channel-public" type="checkbox" checked> Публичный канал</label>
+          <button id="create-channel-btn" class="primary-btn" type="button">Создать канал</button>
+        </div>
+
+        <p id="create-msg" class="error-text"></p>
+      </div>
+    </div>
+  </div>
+
+  <div id="user-profile-modal" class="modal hidden">
+    <div class="modal-card profile-card">
+      <div id="up-banner" class="profile-banner">
+        <button class="modal-close" data-close="user-profile-modal" type="button">✕</button>
+      </div>
+      <div class="profile-head-body">
+        <div id="up-avatar" class="avatar large"></div>
+        <h3 id="up-name">Пользователь</h3>
+        <div id="up-username" class="muted">@User</div>
+        <div id="up-status" class="muted">не в сети</div>
+        <p id="up-bio" class="profile-bio"></p>
+        <div class="row-gap">
+          <button id="up-dm-btn" class="primary-btn" type="button">Написать</button>
+          <button id="up-contact-btn" class="secondary-btn" type="button">В контакты</button>
         </div>
       </div>
     </div>
   </div>
 
-  <div id="lightbox-modal" class="lightbox hidden">
-    <button id="lightbox-close" class="lightbox-close">
-      <svg class="ui-svg" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-    </button>
-    <img id="lightbox-img" src="" alt="Просмотр" />
+  <div id="channel-profile-modal" class="modal hidden">
+    <div class="modal-card profile-card">
+      <div id="cp-banner" class="profile-banner">
+        <button class="modal-close" data-close="channel-profile-modal" type="button">✕</button>
+      </div>
+      <div class="profile-head-body">
+        <div id="cp-avatar" class="avatar large"></div>
+        <h3 id="cp-name">Канал</h3>
+        <div id="cp-username" class="muted">@channel</div>
+        <div id="cp-subs" class="muted">0 подписчиков</div>
+        <p id="cp-desc" class="profile-bio"></p>
+        <div class="stats-grid">
+          <div class="stat-box"><span class="muted">Постов</span><strong id="cp-posts-count">0</strong></div>
+          <div class="stat-box"><span class="muted">Просмотров</span><strong id="cp-views-count">0</strong></div>
+          <div class="stat-box"><span class="muted">Тип</span><strong id="cp-type">Публичный</strong></div>
+        </div>
+        <div class="row-gap">
+          <button id="cp-sub-btn" class="primary-btn" type="button">Подписаться</button>
+          <button id="cp-mute-btn" class="secondary-btn" type="button">Без звука</button>
+          <button id="cp-settings-btn" class="secondary-btn hidden" type="button">Настройки</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="channel-settings-modal" class="modal hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3>Управление каналом</h3>
+        <button class="modal-close" data-close="channel-settings-modal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button class="cs-tab active" data-cstab="general" type="button">Основное</button>
+          <button class="cs-tab" data-cstab="members" type="button">Админы и участники</button>
+          <button class="cs-tab" data-cstab="stats" type="button">Статистика</button>
+        </div>
+
+        <div id="cs-tab-general">
+          <label class="field-label">Название</label>
+          <input id="cs-name" type="text">
+          <label class="field-label">Ссылка</label>
+          <input id="cs-username" type="text" placeholder="@channel">
+          <label class="field-label">Описание</label>
+          <textarea id="cs-desc" rows="2"></textarea>
+          <div class="row-gap">
+            <input id="cs-avatar-file" type="file" accept="image/*" class="hidden">
+            <button id="cs-avatar-btn" class="secondary-btn" type="button">Аватар канала</button>
+            <input id="cs-banner-file" type="file" accept="image/*" class="hidden">
+            <button id="cs-banner-btn" class="secondary-btn" type="button">Баннер канала</button>
+          </div>
+          <label class="check-row"><input id="cs-public" type="checkbox"> Публичный канал</label>
+          <label class="check-row"><input id="cs-sign" type="checkbox"> Подписывать посты именем автора</label>
+          <label class="check-row"><input id="cs-views" type="checkbox"> Показывать счётчик просмотров</label>
+          <div class="row-gap">
+            <button id="cs-save-btn" class="primary-btn" type="button">Сохранить</button>
+            <button id="cs-delete-btn" class="danger-btn hidden" type="button">Удалить канал</button>
+          </div>
+        </div>
+
+        <div id="cs-tab-members" class="hidden">
+          <label class="field-label">Назначить администратора</label>
+          <div class="row-gap">
+            <input id="cs-admin-username" type="text" placeholder="@User">
+            <button id="cs-add-admin-btn" class="primary-btn" type="button">Назначить</button>
+          </div>
+          <div id="cs-members-list" class="members-list"></div>
+        </div>
+
+        <div id="cs-tab-stats" class="hidden">
+          <div class="stats-grid">
+            <div class="stat-box"><span class="muted">Подписчики</span><strong id="st-subs">0</strong></div>
+            <div class="stat-box"><span class="muted">Всего постов</span><strong id="st-posts">0</strong></div>
+            <div class="stat-box"><span class="muted">Всего просмотров</span><strong id="st-views">0</strong></div>
+            <div class="stat-box"><span class="muted">Средний охват</span><strong id="st-avg">0</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="lightbox-modal" class="modal hidden">
+    <div class="lightbox-wrap">
+      <button class="modal-close" data-close="lightbox-modal" type="button">✕</button>
+      <img id="lightbox-img" class="hidden" alt="Медиа">
+      <video id="lightbox-video" class="hidden" controls autoplay></video>
+    </div>
   </div>
 
   <div id="call-overlay" class="call-overlay hidden">
     <div class="call-card">
-      <div class="call-top">
+      <div class="call-head">
         <div>
-          <div id="call-peer-name" class="call-peer-name">Собеседник</div>
-          <div id="call-status-text" class="call-status-text">Соединение...</div>
+          <h3 id="call-peer-name">Звонок</h3>
+          <div id="call-status-text" class="muted">Соединение...</div>
         </div>
-        <button id="call-minimize-btn" class="icon-btn" title="Свернуть и перейти в чат">
-          <svg class="ui-svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
-        </button>
+        <div class="call-metrics">
+          <span id="call-timer">00:00</span>
+          <span id="call-mile-earned" class="badge">+0.00 MILE Coin</span>
+        </div>
       </div>
       <div class="call-videos">
         <video id="remote-video" autoplay playsinline></video>
-        <video id="local-video" autoplay muted playsinline></video>
+        <video id="local-video" autoplay playsinline muted></video>
       </div>
       <div class="call-controls">
-        <button id="call-mute-btn" class="call-ctrl-btn" title="Микрофон">
-          <svg class="ui-svg" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+        <button id="call-accept-btn" class="primary-btn hidden" type="button">Принять</button>
+        <button id="call-mute-btn" class="icon-btn" type="button" title="Микрофон">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
         </button>
-        <button id="call-cam-btn" class="call-ctrl-btn" title="Камера">
-          <svg class="ui-svg" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+        <button id="call-cam-btn" class="icon-btn" type="button" title="Камера">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="23 7 16 12 23 17 23 7"/>
+            <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+          </svg>
         </button>
-        <button id="call-screen-btn" class="call-ctrl-btn" title="Экран">
-          <svg class="ui-svg" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+        <button id="call-screen-btn" class="icon-btn" type="button" title="Демонстрация экрана">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+            <line x1="8" y1="21" x2="16" y2="21"/>
+            <line x1="12" y1="17" x2="12" y2="21"/>
+          </svg>
         </button>
-        <button id="call-hangup-btn" class="call-hangup-btn" title="Завершить">
-          <svg class="ui-svg" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" x2="2" y1="2" y2="22"/></svg>
+        <button id="call-hangup-btn" class="danger-btn" type="button" title="Завершить">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
+            <line x1="23" y1="1" x2="1" y2="23"/>
+          </svg>
         </button>
       </div>
     </div>
   </div>
+
+  <div id="toast-container" class="toast-container"></div>
 
   <script src="app.js"></script>
 </body>
