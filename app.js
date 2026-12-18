@@ -8,6 +8,12 @@ const ONLINE_WINDOW_MS = 65000;
 const OFFICIAL_CHANNEL_NAME = 'Новости Trebs Chat';
 const CHANNEL_REACTIONS = ['👍', '❤️', '🔥', '🎉', '👏'];
 
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' }
+];
+
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const state = {
@@ -17,6 +23,10 @@ const state = {
   mfaFactorId: null,
   mfaChallengeId: null,
   mfaEnrollId: null,
+  pendingVerifyEmail: '',
+  pendingVerifyUsername: '',
+  pendingVerifyDisplayName: '',
+  pendingResetEmail: '',
   rooms: [],
   profilesMap: new Map(),
   contactsSet: new Set(),
@@ -38,9 +48,12 @@ const state = {
   callStartTime: null,
   callTimerInterval: null,
   callRewardInterval: null,
+  presenceInterval: null,
+  realtimeChannel: null,
   isMuted: false,
   isCamOff: false,
-  pendingOffer: null
+  pendingOffer: null,
+  pendingIceCandidates: []
 };
 
 const el = (id) => document.getElementById(id);
@@ -58,6 +71,20 @@ function showToast(title, text, onClick) {
   if (onClick) item.onclick = () => { onClick(); item.remove(); };
   container.appendChild(item);
   setTimeout(() => item.remove(), 5000);
+}
+
+function setAuthMessages(errText, infoText) {
+  el('auth-error').textContent = errText || '';
+  el('auth-info').textContent = infoText || '';
+}
+
+function showAuthPane(pane) {
+  el('auth-tabs').classList.toggle('hidden', pane !== 'form');
+  el('auth-form').classList.toggle('hidden', pane !== 'form');
+  el('mfa-verify-box').classList.toggle('hidden', pane !== 'mfa');
+  el('email-verify-box').classList.toggle('hidden', pane !== 'verify');
+  el('reset-request-box').classList.toggle('hidden', pane !== 'reset-request');
+  el('reset-confirm-box').classList.toggle('hidden', pane !== 'reset-confirm');
 }
 
 function openModal(id) {
@@ -217,8 +244,7 @@ async function initSession() {
           state.mfaFactorId = verified.id;
           const { data: ch } = await sb.auth.mfa.challenge({ factorId: verified.id });
           state.mfaChallengeId = ch?.id;
-          el('auth-form').classList.add('hidden');
-          el('mfa-verify-box').classList.remove('hidden');
+          showAuthPane('mfa');
           return;
         }
       }
@@ -227,9 +253,10 @@ async function initSession() {
     } else {
       el('auth-screen').classList.remove('hidden');
       el('app-screen').classList.add('hidden');
+      showAuthPane('form');
     }
   } catch (err) {
-    el('auth-error').textContent = err.message || 'Ошибка проверки сессии';
+    setAuthMessages(err.message || 'Ошибка проверки сессии', '');
   }
 }
 
@@ -244,14 +271,16 @@ async function enterApp() {
     await loadRooms();
     subscribeRealtime();
     pingPresence();
-    setInterval(pingPresence, 30000);
+    if (state.presenceInterval) clearInterval(state.presenceInterval);
+    state.presenceInterval = setInterval(pingPresence, 30000);
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => {});
     }
   } catch (err) {
     el('app-screen').classList.add('hidden');
     el('auth-screen').classList.remove('hidden');
-    el('auth-error').textContent = err.message || 'Ошибка входа в аккаунт';
+    showAuthPane('form');
+    setAuthMessages(err.message || 'Ошибка входа в аккаунт', '');
   }
 }
 
@@ -342,9 +371,18 @@ function renderChatList() {
 
   if (state.activeFilter === 'contacts') {
     const users = Array.from(state.profilesMap.values())
-      .filter((p) => p.id !== state.user.id)
-      .filter((p) => !q || (p.display_name || '').toLowerCase().includes(q) || (p.username || '').toLowerCase().includes(q))
-      .sort((a, b) => Number(state.contactsSet.has(b.id)) - Number(state.contactsSet.has(a.id)));
+      .filter((p) => p.id !== state.user.id && state.contactsSet.has(p.id))
+      .filter((p) => !q || (p.display_name || '').toLowerCase().includes(q) || (p.username || '').toLowerCase().includes(q));
+
+    if (users.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'chat-list-empty';
+      empty.textContent = q
+        ? 'Среди контактов никого не найдено.'
+        : 'У вас пока нет контактов. Откройте личный чат и нажмите кнопку добавления в контакты.';
+      list.appendChild(empty);
+      return;
+    }
 
     users.forEach((p) => {
       const row = document.createElement('div');
@@ -416,27 +454,31 @@ function renderChatList() {
   });
 }
 
-async function openDirectChatWithUser(targetUserId) {
+async function ensureDirectRoomId(targetUserId) {
   const existing = state.rooms.find(
     (r) => !r.is_group && !r.is_channel && (r.members || []).some((m) => m.user_id === targetUserId)
   );
-  if (existing) {
-    await selectRoom(existing.id);
-    return;
-  }
+  if (existing) return existing.id;
+
   const target = state.profilesMap.get(targetUserId);
   const { data: created, error } = await sb
     .from('rooms')
     .insert({ name: target?.display_name || target?.username || 'Чат', is_group: false, is_channel: false, created_by: state.user.id })
     .select()
     .single();
-  if (error || !created) return;
+  if (error || !created) return null;
+
   await sb.from('room_members').insert([
     { room_id: created.id, user_id: state.user.id, role: 'owner' },
     { room_id: created.id, user_id: targetUserId, role: 'member' }
   ]);
   await loadRooms();
-  await selectRoom(created.id);
+  return created.id;
+}
+
+async function openDirectChatWithUser(targetUserId) {
+  const roomId = await ensureDirectRoomId(targetUserId);
+  if (roomId) await selectRoom(roomId);
 }
 
 async function selectRoom(roomId) {
@@ -468,6 +510,11 @@ function updateActiveHeader(room) {
   el('video-call-btn').classList.toggle('hidden', !isDm);
   el('delete-chat-btn').classList.toggle('hidden', isCh && room.name === OFFICIAL_CHANNEL_NAME);
   el('silent-post-btn').classList.toggle('hidden', !isCh);
+
+  if (isDm) {
+    const otherId = getOtherMemberId(room);
+    el('add-contact-btn').classList.toggle('active', !!otherId && state.contactsSet.has(otherId));
+  }
 
   const isMember = (room.members || []).some((m) => m.user_id === state.user.id);
   const canCompose = !isCh || admin;
@@ -555,6 +602,21 @@ function renderMessages() {
       div.className = 'date-divider';
       div.textContent = dateLabel;
       list.appendChild(div);
+    }
+
+    if (m.msg_type === 'system') {
+      const sys = document.createElement('div');
+      sys.className = 'system-msg';
+      sys.id = 'msg-' + m.id;
+      const txt = document.createElement('span');
+      txt.textContent = m.content || 'Системное сообщение';
+      const tm = document.createElement('span');
+      tm.className = 'sys-time';
+      tm.textContent = formatTime(m.created_at);
+      sys.appendChild(txt);
+      sys.appendChild(tm);
+      list.appendChild(sys);
+      return;
     }
 
     const mine = m.user_id === state.user.id;
@@ -805,7 +867,11 @@ async function toggleRecording(mode) {
 }
 
 function subscribeRealtime() {
-  sb.channel('trebs-realtime')
+  if (state.realtimeChannel) {
+    sb.removeChannel(state.realtimeChannel);
+    state.realtimeChannel = null;
+  }
+  state.realtimeChannel = sb.channel('trebs-realtime')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, async (payload) => {
       if (payload.eventType === 'INSERT') {
         const msg = payload.new;
@@ -831,6 +897,29 @@ function subscribeRealtime() {
     .subscribe();
 }
 
+async function getCallStream(withVideo) {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: true, video: !!withVideo });
+  } catch (err) {
+    if (withVideo) {
+      showToast('Камера недоступна', 'Звонок продолжится только с аудио');
+      return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    }
+    throw err;
+  }
+}
+
+async function flushPendingIceCandidates() {
+  if (!state.pc || !state.pc.remoteDescription) return;
+  while (state.pendingIceCandidates.length > 0) {
+    const candidate = state.pendingIceCandidates.shift();
+    try {
+      await state.pc.addIceCandidate(new RTCIceCandidate(candidate));
+    } catch {
+    }
+  }
+}
+
 async function startCall(withVideo) {
   const room = state.rooms.find((r) => r.id === state.activeRoomId);
   const peerId = getOtherMemberId(room);
@@ -838,30 +927,53 @@ async function startCall(withVideo) {
   const peer = state.profilesMap.get(peerId);
   state.callRoomId = room.id;
   state.callPeerId = peerId;
+  state.pendingIceCandidates = [];
+  state.isMuted = false;
+  state.isCamOff = !withVideo;
+  el('call-mute-btn').classList.remove('active');
+  el('call-cam-btn').classList.toggle('active', !withVideo);
   el('call-peer-name').textContent = peer?.display_name || peer?.username || 'Собеседник';
   el('call-status-text').textContent = 'Вызов...';
   el('call-accept-btn').classList.add('hidden');
   openModal('call-overlay');
 
-  state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
-  el('local-video').srcObject = state.localStream;
-  setupPeerConnection();
-  state.localStream.getTracks().forEach((t) => state.pc.addTrack(t, state.localStream));
-  const offer = await state.pc.createOffer();
-  await state.pc.setLocalDescription(offer);
-  await sb.from('call_signals').insert({
-    room_id: room.id,
-    sender_id: state.user.id,
-    receiver_id: peerId,
-    type: 'offer',
-    payload: offer
-  });
+  try {
+    state.localStream = await getCallStream(withVideo);
+    el('local-video').srcObject = state.localStream;
+    setupPeerConnection();
+    state.localStream.getTracks().forEach((t) => state.pc.addTrack(t, state.localStream));
+    const offer = await state.pc.createOffer({
+      offerToReceiveAudio: true,
+      offerToReceiveVideo: !!withVideo
+    });
+    await state.pc.setLocalDescription(offer);
+    const { error } = await sb.from('call_signals').insert({
+      room_id: room.id,
+      sender_id: state.user.id,
+      receiver_id: peerId,
+      type: 'offer',
+      payload: { type: offer.type, sdp: offer.sdp, withVideo: !!withVideo }
+    });
+    if (error) {
+      showToast('Ошибка звонка', error.message);
+      await endCall(false);
+    }
+  } catch (err) {
+    showToast('Не удалось начать звонок', err.message || 'Проверьте доступ к микрофону и камере');
+    await endCall(false);
+  }
 }
 
 function setupPeerConnection() {
-  state.pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  if (state.pc) {
+    state.pc.close();
+    state.pc = null;
+  }
+  state.pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
   state.pc.ontrack = (e) => {
-    el('remote-video').srcObject = e.streams[0];
+    if (e.streams && e.streams[0]) {
+      el('remote-video').srcObject = e.streams[0];
+    }
   };
   state.pc.onicecandidate = (e) => {
     if (e.candidate && state.callRoomId && state.callPeerId) {
@@ -870,14 +982,22 @@ function setupPeerConnection() {
         sender_id: state.user.id,
         receiver_id: state.callPeerId,
         type: 'ice',
-        payload: e.candidate
+        payload: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate
       });
     }
   };
   state.pc.onconnectionstatechange = () => {
-    if (state.pc?.connectionState === 'connected') {
+    const st = state.pc?.connectionState;
+    if (st === 'connected') {
       el('call-status-text').textContent = 'Разговор';
       startCallTimers();
+    } else if (st === 'connecting') {
+      el('call-status-text').textContent = 'Соединение...';
+    } else if (st === 'failed') {
+      el('call-status-text').textContent = 'Ошибка соединения';
+      showToast('Звонок', 'Не удалось установить соединение');
+    } else if (st === 'disconnected') {
+      el('call-status-text').textContent = 'Переподключение...';
     }
   };
 }
@@ -901,45 +1021,79 @@ function startCallTimers() {
 }
 
 async function handleCallSignal(sig) {
+  if (!sig || !state.user) return;
+  if (sig.sender_id === state.user.id) return;
   if (sig.receiver_id !== state.user.id) return;
-  if (sig.type === 'offer') {
-    state.pendingOffer = sig;
-    state.callRoomId = sig.room_id;
-    state.callPeerId = sig.sender_id;
-    const peer = state.profilesMap.get(sig.sender_id);
-    const name = peer?.display_name || peer?.username || 'Входящий звонок';
-    el('call-peer-name').textContent = name;
-    el('call-status-text').textContent = 'Входящий звонок...';
-    el('call-accept-btn').classList.remove('hidden');
-    openModal('call-overlay');
-    showToast('Входящий звонок', name);
-  } else if (sig.type === 'answer' && state.pc) {
-    await state.pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
-  } else if (sig.type === 'ice' && state.pc) {
-    await state.pc.addIceCandidate(new RTCIceCandidate(sig.payload));
-  } else if (sig.type === 'hangup') {
-    endCall(false);
+
+  try {
+    if (sig.type === 'offer') {
+      state.pendingOffer = sig;
+      state.pendingIceCandidates = [];
+      state.callRoomId = sig.room_id;
+      state.callPeerId = sig.sender_id;
+      const peer = state.profilesMap.get(sig.sender_id);
+      const name = peer?.display_name || peer?.username || 'Входящий звонок';
+      el('call-peer-name').textContent = name;
+      el('call-status-text').textContent = sig.payload?.withVideo ? 'Входящий видеозвонок...' : 'Входящий аудиозвонок...';
+      el('call-accept-btn').classList.remove('hidden');
+      openModal('call-overlay');
+      showToast('Входящий звонок', name);
+    } else if (sig.type === 'answer' && state.pc) {
+      await state.pc.setRemoteDescription(new RTCSessionDescription({ type: sig.payload.type, sdp: sig.payload.sdp }));
+      await flushPendingIceCandidates();
+    } else if (sig.type === 'ice') {
+      if (state.pc && state.pc.remoteDescription) {
+        await state.pc.addIceCandidate(new RTCIceCandidate(sig.payload));
+      } else {
+        state.pendingIceCandidates.push(sig.payload);
+      }
+    } else if (sig.type === 'hangup') {
+      await endCall(false);
+    }
+  } catch (err) {
+    showToast('Ошибка сигнала звонка', err.message || 'Повторите попытку');
   }
 }
 
 async function acceptIncomingCall() {
   if (!state.pendingOffer) return;
+  const offerSig = state.pendingOffer;
+  const withVideo = offerSig.payload?.withVideo !== undefined
+    ? !!offerSig.payload.withVideo
+    : String(offerSig.payload?.sdp || '').includes('m=video');
   el('call-accept-btn').classList.add('hidden');
-  state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-  el('local-video').srcObject = state.localStream;
-  setupPeerConnection();
-  state.localStream.getTracks().forEach((t) => state.pc.addTrack(t, state.localStream));
-  await state.pc.setRemoteDescription(new RTCSessionDescription(state.pendingOffer.payload));
-  const answer = await state.pc.createAnswer();
-  await state.pc.setLocalDescription(answer);
-  await sb.from('call_signals').insert({
-    room_id: state.callRoomId,
-    sender_id: state.user.id,
-    receiver_id: state.callPeerId,
-    type: 'answer',
-    payload: answer
-  });
-  state.pendingOffer = null;
+  el('call-status-text').textContent = 'Соединение...';
+
+  try {
+    state.localStream = await getCallStream(withVideo);
+    el('local-video').srcObject = state.localStream;
+    state.isMuted = false;
+    state.isCamOff = !withVideo;
+    el('call-mute-btn').classList.remove('active');
+    el('call-cam-btn').classList.toggle('active', !withVideo);
+
+    setupPeerConnection();
+    state.localStream.getTracks().forEach((t) => state.pc.addTrack(t, state.localStream));
+    await state.pc.setRemoteDescription(new RTCSessionDescription({
+      type: offerSig.payload.type,
+      sdp: offerSig.payload.sdp
+    }));
+    await flushPendingIceCandidates();
+
+    const answer = await state.pc.createAnswer();
+    await state.pc.setLocalDescription(answer);
+    await sb.from('call_signals').insert({
+      room_id: state.callRoomId,
+      sender_id: state.user.id,
+      receiver_id: state.callPeerId,
+      type: 'answer',
+      payload: { type: answer.type, sdp: answer.sdp }
+    });
+    state.pendingOffer = null;
+  } catch (err) {
+    showToast('Не удалось принять звонок', err.message || 'Проверьте доступ к микрофону и камере');
+    await endCall(true);
+  }
 }
 
 async function endCall(notifyPeer) {
@@ -956,11 +1110,22 @@ async function endCall(notifyPeer) {
   clearInterval(state.callRewardInterval);
   state.callTimerInterval = null;
   state.callRewardInterval = null;
-  if (state.localStream) state.localStream.getTracks().forEach((t) => t.stop());
-  if (state.pc) state.pc.close();
+  if (state.localStream) {
+    state.localStream.getTracks().forEach((t) => t.stop());
+  }
+  if (state.pc) {
+    state.pc.close();
+  }
   state.pc = null;
   state.localStream = null;
+  state.pendingOffer = null;
+  state.pendingIceCandidates = [];
+  state.callRoomId = null;
+  state.callPeerId = null;
+  el('remote-video').srcObject = null;
+  el('local-video').srcObject = null;
   el('call-timer').textContent = '00:00';
+  el('call-status-text').textContent = 'Соединение...';
   el('call-mile-earned').textContent = '+0.00 MILE Coin';
   closeModal('call-overlay');
 }
@@ -1063,21 +1228,21 @@ async function toggleChannelSubscribe() {
 
 async function verifyMfaLogin() {
   try {
-    el('auth-error').textContent = '';
+    setAuthMessages('', '');
     const code = el('mfa-login-code').value.trim();
-    if (!code) { el('auth-error').textContent = 'Введите код из приложения'; return; }
+    if (!code) { setAuthMessages('Введите код из приложения', ''); return; }
     const { data, error } = await sb.auth.mfa.verify({
       factorId: state.mfaFactorId,
       challengeId: state.mfaChallengeId,
       code
     });
-    if (error) { el('auth-error').textContent = error.message; return; }
+    if (error) { setAuthMessages(error.message, ''); return; }
     const userRes = data?.user ? { data: { user: data.user } } : await sb.auth.getUser();
     state.user = userRes?.data?.user || null;
-    if (!state.user) { el('auth-error').textContent = 'Не удалось получить пользователя'; return; }
+    if (!state.user) { setAuthMessages('Не удалось получить пользователя', ''); return; }
     await enterApp();
   } catch (err) {
-    el('auth-error').textContent = err.message || 'Ошибка подтверждения 2FA';
+    setAuthMessages(err.message || 'Ошибка подтверждения 2FA', '');
   }
 }
 
@@ -1109,9 +1274,10 @@ function bindEvents() {
     el('tab-login').classList.add('active');
     el('tab-register').classList.remove('active');
     el('register-fields').classList.add('hidden');
+    el('forgot-password-btn').classList.remove('hidden');
     el('auth-submit-btn').textContent = 'Войти';
-    el('auth-form').classList.remove('hidden');
-    el('mfa-verify-box').classList.add('hidden');
+    showAuthPane('form');
+    setAuthMessages('', '');
   };
 
   el('tab-register').onclick = () => {
@@ -1119,36 +1285,145 @@ function bindEvents() {
     el('tab-register').classList.add('active');
     el('tab-login').classList.remove('active');
     el('register-fields').classList.remove('hidden');
+    el('forgot-password-btn').classList.add('hidden');
     el('auth-submit-btn').textContent = 'Создать аккаунт';
-    el('auth-form').classList.remove('hidden');
-    el('mfa-verify-box').classList.add('hidden');
+    showAuthPane('form');
+    setAuthMessages('', '');
+  };
+
+  el('forgot-password-btn').onclick = () => {
+    el('reset-email').value = el('auth-email').value.trim();
+    showAuthPane('reset-request');
+    setAuthMessages('', '');
+  };
+
+  el('reset-back-btn').onclick = () => {
+    showAuthPane('form');
+    setAuthMessages('', '');
+  };
+
+  el('reset-confirm-back-btn').onclick = () => {
+    showAuthPane('reset-request');
+    setAuthMessages('', '');
+  };
+
+  el('reset-send-btn').onclick = async () => {
+    const email = el('reset-email').value.trim();
+    if (!email) { setAuthMessages('Введите email', ''); return; }
+    setAuthMessages('', '');
+    const { error } = await sb.auth.resetPasswordForEmail(email);
+    if (error) { setAuthMessages(error.message, ''); return; }
+    state.pendingResetEmail = email;
+    el('reset-email-label').textContent = email;
+    el('reset-code').value = '';
+    el('reset-new-password').value = '';
+    showAuthPane('reset-confirm');
+    setAuthMessages('', 'Письмо с кодом восстановления отправлено');
+  };
+
+  el('reset-confirm-btn').onclick = async () => {
+    const code = el('reset-code').value.trim();
+    const newPassword = el('reset-new-password').value;
+    if (!code) { setAuthMessages('Введите код из письма', ''); return; }
+    if (!newPassword || newPassword.length < 6) {
+      setAuthMessages('Новый пароль должен быть не короче 6 символов', '');
+      return;
+    }
+    setAuthMessages('', '');
+    const { data, error } = await sb.auth.verifyOtp({
+      email: state.pendingResetEmail,
+      token: code,
+      type: 'recovery'
+    });
+    if (error) { setAuthMessages(error.message, ''); return; }
+    const { error: updErr } = await sb.auth.updateUser({ password: newPassword });
+    if (updErr) { setAuthMessages(updErr.message, ''); return; }
+    const userRes = data?.user ? { data: { user: data.user } } : await sb.auth.getUser();
+    if (userRes?.data?.user) {
+      state.user = userRes.data.user;
+      showToast('Пароль изменён', 'Вы вошли в аккаунт');
+      await enterApp();
+    } else {
+      showAuthPane('form');
+      setAuthMessages('', 'Пароль обновлён. Войдите с новым паролем.');
+    }
+  };
+
+  el('email-verify-back-btn').onclick = () => {
+    showAuthPane('form');
+    setAuthMessages('', '');
+  };
+
+  el('email-verify-btn').onclick = async () => {
+    const code = el('email-verify-code').value.trim();
+    if (!code) { setAuthMessages('Введите код из письма', ''); return; }
+    setAuthMessages('', '');
+    const { data, error } = await sb.auth.verifyOtp({
+      email: state.pendingVerifyEmail,
+      token: code,
+      type: 'signup'
+    });
+    if (error) { setAuthMessages(error.message, ''); return; }
+    const user = data?.user || (await sb.auth.getUser())?.data?.user;
+    if (!user) { setAuthMessages('Не удалось подтвердить аккаунт', ''); return; }
+    await sb.from('profiles').upsert({
+      id: user.id,
+      username: state.pendingVerifyUsername || user.email.split('@')[0],
+      display_name: state.pendingVerifyDisplayName || state.pendingVerifyUsername || 'Пользователь'
+    });
+    state.user = user;
+    showToast('Почта подтверждена', 'Добро пожаловать в Trebs Chat');
+    await enterApp();
+  };
+
+  el('email-resend-btn').onclick = async () => {
+    if (!state.pendingVerifyEmail) return;
+    setAuthMessages('', '');
+    const { error } = await sb.auth.resend({
+      type: 'signup',
+      email: state.pendingVerifyEmail
+    });
+    if (error) { setAuthMessages(error.message, ''); return; }
+    setAuthMessages('', 'Новый код отправлен на почту');
   };
 
   el('mfa-back-btn').onclick = () => {
-    el('mfa-verify-box').classList.add('hidden');
-    el('auth-form').classList.remove('hidden');
-    el('auth-error').textContent = '';
+    showAuthPane('form');
+    setAuthMessages('', '');
   };
 
   el('auth-form').onsubmit = async (e) => {
     e.preventDefault();
-    el('auth-error').textContent = '';
+    setAuthMessages('', '');
     const email = el('auth-email').value.trim();
     const password = el('auth-password').value;
     try {
       if (state.isRegister) {
         const username = el('auth-username').value.trim().replace(/^@/, '');
         const displayName = el('auth-display-name').value.trim() || username;
-        const { data, error } = await sb.auth.signUp({ email, password });
-        if (error) { el('auth-error').textContent = error.message; return; }
-        if (data.user) {
+        if (!username) { setAuthMessages('Укажите юзернейм', ''); return; }
+        const { data, error } = await sb.auth.signUp({
+          email,
+          password,
+          options: { data: { username, display_name: displayName } }
+        });
+        if (error) { setAuthMessages(error.message, ''); return; }
+        state.pendingVerifyEmail = email;
+        state.pendingVerifyUsername = username;
+        state.pendingVerifyDisplayName = displayName;
+        if (data.session && data.user) {
           await sb.from('profiles').upsert({ id: data.user.id, username, display_name: displayName });
           state.user = data.user;
           await enterApp();
+        } else {
+          el('verify-email-label').textContent = email;
+          el('email-verify-code').value = '';
+          showAuthPane('verify');
+          setAuthMessages('', 'Введите код подтверждения из письма');
         }
       } else {
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) { el('auth-error').textContent = error.message; return; }
+        if (error) { setAuthMessages(error.message, ''); return; }
         const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
         if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
           const { data: factors } = await sb.auth.mfa.listFactors();
@@ -1157,8 +1432,7 @@ function bindEvents() {
             state.mfaFactorId = verified.id;
             const { data: ch } = await sb.auth.mfa.challenge({ factorId: verified.id });
             state.mfaChallengeId = ch?.id;
-            el('auth-form').classList.add('hidden');
-            el('mfa-verify-box').classList.remove('hidden');
+            showAuthPane('mfa');
             el('mfa-login-code').focus();
             return;
           }
@@ -1167,7 +1441,7 @@ function bindEvents() {
         await enterApp();
       }
     } catch (err) {
-      el('auth-error').textContent = err.message || 'Ошибка авторизации';
+      setAuthMessages(err.message || 'Ошибка авторизации', '');
     }
   };
 
@@ -1347,27 +1621,70 @@ function bindEvents() {
     el('wallet-treb').textContent = Number(state.profile?.coins || 0).toFixed(2);
     el('wallet-mile').textContent = Number(state.profile?.mile_coins || 0).toFixed(2);
     el('wallet-address').textContent = state.profile?.wallet_address || state.user.id;
+    el('wallet-msg').textContent = '';
     openModal('wallet-modal');
   };
 
   el('transfer-send-btn').onclick = async () => {
     const to = el('transfer-to').value.trim().replace(/^@/, '');
     const amount = Number(el('transfer-amount').value);
+    if (!to || !amount || amount <= 0) {
+      el('wallet-msg').textContent = 'Укажите получателя и сумму';
+      return;
+    }
     const { error } = await sb.rpc('transfer_coins', { recipient_username: to, amount });
-    el('wallet-msg').textContent = error ? error.message : 'Перевод выполнен';
+    if (error) {
+      el('wallet-msg').textContent = error.message;
+      return;
+    }
+    el('wallet-msg').textContent = 'Перевод выполнен';
     await loadMyProfile();
     el('wallet-treb').textContent = Number(state.profile?.coins || 0).toFixed(2);
+    el('transfer-amount').value = '';
+
+    await loadAllProfiles();
+    const recipient = Array.from(state.profilesMap.values()).find(
+      (p) => (p.username || '').toLowerCase() === to.toLowerCase()
+    );
+    if (recipient && recipient.id !== state.user.id) {
+      const dmRoomId = await ensureDirectRoomId(recipient.id);
+      if (dmRoomId) {
+        const fromTag = '@' + (state.profile?.username || 'User').replace(/^@/, '');
+        const toTag = '@' + (recipient.username || to).replace(/^@/, '');
+        await sb.from('messages').insert({
+          room_id: dmRoomId,
+          user_id: state.user.id,
+          username: state.profile?.username || 'User',
+          content: `Перевод: ${fromTag} → ${toTag} • ${amount.toFixed(2)} TREB Coin`,
+          msg_type: 'system',
+          is_silent: false
+        });
+        if (state.activeRoomId === dmRoomId) {
+          await loadMessages(dmRoomId);
+        }
+      }
+    }
   };
 
-  el('exchange-btn').onclick = () => openModal('exchange-modal');
+  el('exchange-btn').onclick = () => {
+    el('exchange-msg').textContent = '';
+    openModal('exchange-modal');
+  };
   el('exchange-confirm-btn').onclick = async () => {
     const mileAmount = Number(el('exchange-amount').value);
+    if (!mileAmount || mileAmount <= 0) {
+      el('exchange-msg').textContent = 'Укажите количество MILE Coin';
+      return;
+    }
     const { error } = await sb.rpc('exchange_mile_to_treb', { mile_amount: mileAmount });
     el('exchange-msg').textContent = error ? error.message : 'Обмен выполнен';
     await loadMyProfile();
   };
 
-  el('new-chat-btn').onclick = () => openModal('new-chat-modal');
+  el('new-chat-btn').onclick = () => {
+    el('create-msg').textContent = '';
+    openModal('new-chat-modal');
+  };
   document.querySelectorAll('.create-tab').forEach((btn) => {
     btn.onclick = () => {
       document.querySelectorAll('.create-tab').forEach((b) => b.classList.toggle('active', b === btn));
@@ -1449,6 +1766,11 @@ function bindEvents() {
       }
       await loadContacts();
       el('up-contact-btn').textContent = state.contactsSet.has(p.id) ? 'Удалить из контактов' : 'В контакты';
+      if (state.activeRoomId) {
+        const active = state.rooms.find((r) => r.id === state.activeRoomId);
+        if (active) updateActiveHeader(active);
+      }
+      renderChatList();
     };
     el('up-dm-btn').onclick = () => { closeModal('user-profile-modal'); openDirectChatWithUser(p.id); };
     openModal('user-profile-modal');
@@ -1556,6 +1878,8 @@ function bindEvents() {
       showToast('Контакты', 'Добавлено в контакты');
     }
     await loadContacts();
+    updateActiveHeader(room);
+    renderChatList();
   };
 
   el('pinned-jump').onclick = () => {
@@ -1591,11 +1915,15 @@ function bindEvents() {
 
   el('call-screen-btn').onclick = async () => {
     if (!state.pc) return;
-    const screen = await navigator.mediaDevices.getDisplayMedia({ video: true });
-    const track = screen.getVideoTracks()[0];
-    const sender = state.pc.getSenders().find((s) => s.track?.kind === 'video');
-    if (sender) sender.replaceTrack(track);
-    el('local-video').srcObject = screen;
+    try {
+      const screen = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const track = screen.getVideoTracks()[0];
+      const sender = state.pc.getSenders().find((s) => s.track?.kind === 'video');
+      if (sender) sender.replaceTrack(track);
+      el('local-video').srcObject = screen;
+    } catch {
+      showToast('Экран', 'Не удалось запустить демонстрацию экрана');
+    }
   };
 }
 
