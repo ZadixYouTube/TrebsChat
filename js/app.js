@@ -1,0 +1,874 @@
+function bindEvents() {
+  applyTheme();
+
+  document.querySelectorAll('.modal-close').forEach((btn) => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.close));
+  });
+
+  document.querySelectorAll('.modal').forEach((modal) => {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal(modal.id);
+    });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeAllModals();
+  });
+
+  el('tab-login').onclick = () => {
+    state.isRegister = false;
+    el('tab-login').classList.add('active');
+    el('tab-register').classList.remove('active');
+    el('register-fields').classList.add('hidden');
+    el('forgot-password-btn').classList.remove('hidden');
+    el('auth-submit-btn').textContent = 'Войти';
+    showAuthPane('form');
+    setAuthMessages('', '');
+  };
+
+  el('tab-register').onclick = () => {
+    state.isRegister = true;
+    el('tab-register').classList.add('active');
+    el('tab-login').classList.remove('active');
+    el('register-fields').classList.remove('hidden');
+    el('forgot-password-btn').classList.add('hidden');
+    el('auth-submit-btn').textContent = 'Создать аккаунт';
+    showAuthPane('form');
+    setAuthMessages('', '');
+  };
+
+  el('forgot-password-btn').onclick = () => {
+    el('reset-email').value = el('auth-email').value.trim();
+    showAuthPane('reset-request');
+    setAuthMessages('', '');
+  };
+
+  el('reset-back-btn').onclick = () => {
+    showAuthPane('form');
+    setAuthMessages('', '');
+  };
+
+  el('reset-confirm-back-btn').onclick = () => {
+    showAuthPane('reset-request');
+    setAuthMessages('', '');
+  };
+
+  el('reset-send-btn').onclick = async () => {
+    const email = el('reset-email').value.trim();
+    if (!email) { setAuthMessages('Введите email', ''); return; }
+    setAuthMessages('', '');
+    const { error } = await sb.auth.resetPasswordForEmail(email);
+    if (error) { setAuthMessages(error.message, ''); return; }
+    state.pendingResetEmail = email;
+    el('reset-email-label').textContent = email;
+    el('reset-code').value = '';
+    el('reset-new-password').value = '';
+    showAuthPane('reset-confirm');
+    setAuthMessages('', 'Письмо с кодом восстановления отправлено');
+  };
+
+  el('reset-confirm-btn').onclick = async () => {
+    const code = el('reset-code').value.trim();
+    const newPassword = el('reset-new-password').value;
+    if (!code) { setAuthMessages('Введите код из письма', ''); return; }
+    if (!newPassword || newPassword.length < 6) {
+      setAuthMessages('Новый пароль должен быть не короче 6 символов', '');
+      return;
+    }
+    setAuthMessages('', '');
+    const { data, error } = await sb.auth.verifyOtp({
+      email: state.pendingResetEmail,
+      token: code,
+      type: 'recovery'
+    });
+    if (error) { setAuthMessages(error.message, ''); return; }
+    const { error: updErr } = await sb.auth.updateUser({ password: newPassword });
+    if (updErr) { setAuthMessages(updErr.message, ''); return; }
+    const userRes = data?.user ? { data: { user: data.user } } : await sb.auth.getUser();
+    if (userRes?.data?.user) {
+      state.user = userRes.data.user;
+      showToast('Пароль изменён', 'Вы вошли в аккаунт');
+      await enterApp();
+    } else {
+      showAuthPane('form');
+      setAuthMessages('', 'Пароль обновлён. Войдите с новым паролем.');
+    }
+  };
+
+  el('email-verify-back-btn').onclick = () => {
+    showAuthPane('form');
+    setAuthMessages('', '');
+  };
+
+  el('email-verify-btn').onclick = async () => {
+    const code = el('email-verify-code').value.trim();
+    if (!code) { setAuthMessages('Введите код из письма', ''); return; }
+    setAuthMessages('', '');
+    const { data, error } = await sb.auth.verifyOtp({
+      email: state.pendingVerifyEmail,
+      token: code,
+      type: 'signup'
+    });
+    if (error) { setAuthMessages(error.message, ''); return; }
+    const user = data?.user || (await sb.auth.getUser())?.data?.user;
+    if (!user) { setAuthMessages('Не удалось подтвердить аккаунт', ''); return; }
+    await sb.from('profiles').upsert({
+      id: user.id,
+      username: state.pendingVerifyUsername || user.email.split('@')[0],
+      display_name: state.pendingVerifyDisplayName || state.pendingVerifyUsername || 'Пользователь'
+    });
+    state.user = user;
+    showToast('Почта подтверждена', 'Добро пожаловать в Trebs Chat');
+    await enterApp();
+  };
+
+  el('email-resend-btn').onclick = async () => {
+    if (!state.pendingVerifyEmail) return;
+    setAuthMessages('', '');
+    const { error } = await sb.auth.resend({
+      type: 'signup',
+      email: state.pendingVerifyEmail
+    });
+    if (error) { setAuthMessages(error.message, ''); return; }
+    setAuthMessages('', 'Новый код отправлен на почту');
+  };
+
+  el('mfa-back-btn').onclick = () => {
+    showAuthPane('form');
+    setAuthMessages('', '');
+  };
+
+  el('auth-form').onsubmit = async (e) => {
+    e.preventDefault();
+    setAuthMessages('', '');
+    const email = el('auth-email').value.trim();
+    const password = el('auth-password').value;
+    try {
+      if (state.isRegister) {
+        const username = el('auth-username').value.trim().replace(/^@/, '');
+        const displayName = el('auth-display-name').value.trim() || username;
+        if (!username) { setAuthMessages('Укажите юзернейм', ''); return; }
+        const { data, error } = await sb.auth.signUp({
+          email,
+          password,
+          options: { data: { username, display_name: displayName } }
+        });
+        if (error) { setAuthMessages(error.message, ''); return; }
+        state.pendingVerifyEmail = email;
+        state.pendingVerifyUsername = username;
+        state.pendingVerifyDisplayName = displayName;
+        if (data.session && data.user) {
+          await sb.from('profiles').upsert({ id: data.user.id, username, display_name: displayName });
+          state.user = data.user;
+          await enterApp();
+        } else {
+          el('verify-email-label').textContent = email;
+          el('email-verify-code').value = '';
+          showAuthPane('verify');
+          setAuthMessages('', 'Введите код подтверждения из письма');
+        }
+      } else {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) { setAuthMessages(error.message, ''); return; }
+        const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+          const { data: factors } = await sb.auth.mfa.listFactors();
+          const verified = (factors?.totp || []).find((f) => f.status === 'verified');
+          if (verified) {
+            state.mfaFactorId = verified.id;
+            const { data: ch } = await sb.auth.mfa.challenge({ factorId: verified.id });
+            state.mfaChallengeId = ch?.id;
+            showAuthPane('mfa');
+            el('mfa-login-code').focus();
+            return;
+          }
+        }
+        state.user = data.user;
+        await enterApp();
+      }
+    } catch (err) {
+      setAuthMessages(err.message || 'Ошибка авторизации', '');
+    }
+  };
+
+  el('mfa-verify-btn').onclick = verifyMfaLogin;
+  el('mfa-login-code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      verifyMfaLogin();
+    }
+  });
+
+  el('search-input').oninput = (e) => {
+    state.searchQuery = e.target.value;
+    renderChatList();
+  };
+
+  document.querySelectorAll('.filter-tab').forEach((btn) => {
+    btn.onclick = () => {
+      state.activeFilter = btn.dataset.filter;
+      document.querySelectorAll('.filter-tab').forEach((b) => b.classList.toggle('active', b === btn));
+      renderChatList();
+    };
+  });
+
+  el('msg-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+  el('msg-input').addEventListener('input', autoResizeMsgInput);
+  el('send-btn').onclick = sendMessage;
+
+  el('silent-post-btn').onclick = () => {
+    state.silentPostMode = !state.silentPostMode;
+    el('silent-post-btn').classList.toggle('active', state.silentPostMode);
+    showToast('Режим публикации', state.silentPostMode ? 'Тихий пост включён' : 'Звук уведомлений включён');
+  };
+
+  el('attach-btn').onclick = () => el('file-input').click();
+  el('file-input').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file || !state.activeRoomId) return;
+    const url = await uploadToBucket(file, 'messages');
+    if (!url) return;
+    let msgType = 'file';
+    if (file.type.startsWith('image/')) msgType = 'image';
+    else if (file.type.startsWith('video/')) msgType = 'video';
+    else if (file.type.startsWith('audio/')) msgType = 'audio';
+    await sb.from('messages').insert({
+      room_id: state.activeRoomId,
+      user_id: state.user.id,
+      username: state.profile?.username || 'User',
+      content: '',
+      msg_type: msgType,
+      media_url: url,
+      file_name: file.name,
+      file_size: file.size
+    });
+    e.target.value = '';
+  };
+
+  el('voice-btn').onclick = () => toggleRecording('audio');
+  el('video-note-btn').onclick = () => toggleRecording('video_note');
+
+  el('my-profile-trigger').onclick = openMyProfileModal;
+
+  el('settings-btn').onclick = async () => {
+    await refreshMfaStatus();
+    loadCustomThemeInputs();
+    const isPrem = isUserPremium(state.profile);
+    if (el('custom-theme-section')) el('custom-theme-section').classList.toggle('is-locked', !isPrem);
+    if (el('custom-theme-lock-note')) el('custom-theme-lock-note').classList.toggle('hidden', isPrem);
+    openModal('settings-modal');
+  };
+
+  if (el('open-premium-btn')) el('open-premium-btn').onclick = openPremiumModal;
+  if (el('settings-premium-btn')) el('settings-premium-btn').onclick = () => {
+    closeModal('settings-modal');
+    openPremiumModal();
+  };
+  if (el('mp-open-premium-btn')) el('mp-open-premium-btn').onclick = () => {
+    closeModal('my-profile-modal');
+    openPremiumModal();
+  };
+  if (el('ct-open-premium-btn')) el('ct-open-premium-btn').onclick = () => {
+    closeModal('settings-modal');
+    openPremiumModal();
+  };
+
+  ['ct-bg', 'ct-surface', 'ct-surface2', 'ct-border', 'ct-text', 'ct-accent', 'ct-bubble-out', 'ct-bubble-in'].forEach((id) => {
+    if (el(id)) {
+      el(id).oninput = () => {
+        if (!isUserPremium(state.profile)) {
+          showToast('Trebs Premium', 'Свои темы доступны только с подпиской Premium');
+          return;
+        }
+        applyCustomThemeVars(readCustomThemeInputs());
+        document.body.setAttribute('data-theme', 'custom');
+      };
+    }
+  });
+
+  if (el('save-custom-theme-btn')) {
+    el('save-custom-theme-btn').onclick = async () => {
+      if (!isUserPremium(state.profile)) {
+        openPremiumModal();
+        return;
+      }
+      const ct = readCustomThemeInputs();
+      localStorage.setItem('trebs_custom_theme', JSON.stringify(ct));
+      localStorage.setItem('trebs_theme', 'custom');
+      const { error } = await sb.from('profiles').update({ custom_theme: ct }).eq('id', state.user.id);
+      if (error) {
+        showToast('Ошибка', error.message);
+        return;
+      }
+      await loadMyProfile();
+      applyTheme('custom');
+      showToast('Оформление', 'Своя тема сохранена');
+    };
+  }
+
+  if (el('reset-custom-theme-btn')) {
+    el('reset-custom-theme-btn').onclick = async () => {
+      localStorage.removeItem('trebs_custom_theme');
+      applyTheme('purple');
+      await sb.from('profiles').update({ custom_theme: null }).eq('id', state.user.id);
+      await loadMyProfile();
+      loadCustomThemeInputs();
+      showToast('Оформление', 'Сброшено к стандартной теме');
+    };
+  }
+
+  document.querySelectorAll('.theme-chip').forEach((btn) => {
+    btn.onclick = () => applyTheme(btn.dataset.theme);
+  });
+
+  el('set-avatar-color').oninput = (e) => {
+    el('mp-avatar').style.backgroundColor = e.target.value;
+  };
+
+  el('set-banner-color').oninput = previewBannerGradient;
+  el('set-banner-color-2').oninput = previewBannerGradient;
+
+  el('set-avatar-btn').onclick = () => el('set-avatar-file').click();
+  el('set-avatar-file').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const animated = await isAnimatedMedia(file);
+    if (animated && !isUserPremium(state.profile)) {
+      e.target.value = '';
+      showToast('Trebs Premium', 'Анимированные аватарки доступны только с Premium', openPremiumModal);
+      return;
+    }
+    const url = await uploadToBucket(file, 'avatars');
+    if (url) {
+      await sb.from('profiles').update({ avatar_url: url }).eq('id', state.user.id);
+      await loadMyProfile();
+      openMyProfileModal();
+    }
+    e.target.value = '';
+  };
+
+  el('set-banner-btn').onclick = () => el('set-banner-file').click();
+  el('set-banner-file').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const animated = await isAnimatedMedia(file);
+    if (animated && !isUserPremium(state.profile)) {
+      e.target.value = '';
+      showToast('Trebs Premium', 'Анимированные баннеры доступны только с Premium', openPremiumModal);
+      return;
+    }
+    const url = await uploadToBucket(file, 'banners');
+    if (url) {
+      await sb.from('profiles').update({ banner_url: url }).eq('id', state.user.id);
+      await loadMyProfile();
+      openMyProfileModal();
+    }
+    e.target.value = '';
+  };
+
+  el('remove-avatar-btn').onclick = async () => {
+    await sb.from('profiles').update({ avatar_url: null }).eq('id', state.user.id);
+    await loadMyProfile();
+    openMyProfileModal();
+    showToast('Профиль', 'Аватар удалён');
+  };
+
+  el('remove-banner-btn').onclick = async () => {
+    await sb.from('profiles').update({ banner_url: null }).eq('id', state.user.id);
+    await loadMyProfile();
+    openMyProfileModal();
+    showToast('Профиль', 'Баннер удалён');
+  };
+
+  if (el('set-profile-bg-1')) el('set-profile-bg-1').oninput = previewProfileBgGradient;
+  if (el('set-profile-bg-2')) el('set-profile-bg-2').oninput = previewProfileBgGradient;
+
+  if (el('set-profile-bg-btn')) {
+    el('set-profile-bg-btn').onclick = () => {
+      if (!isUserPremium(state.profile)) {
+        openPremiumModal();
+        return;
+      }
+      el('set-profile-bg-file').click();
+    };
+  }
+
+  if (el('set-profile-bg-file')) {
+    el('set-profile-bg-file').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (!isUserPremium(state.profile)) {
+        e.target.value = '';
+        openPremiumModal();
+        return;
+      }
+      const url = await uploadToBucket(file, 'profile_bg');
+      if (url) {
+        await sb.from('profiles').update({ profile_bg: url }).eq('id', state.user.id);
+        await loadMyProfile();
+        openMyProfileModal();
+        showToast('Профиль', 'Фон профиля обновлён');
+      }
+      e.target.value = '';
+    };
+  }
+
+  if (el('remove-profile-bg-btn')) {
+    el('remove-profile-bg-btn').onclick = async () => {
+      await sb.from('profiles').update({ profile_bg: null }).eq('id', state.user.id);
+      await loadMyProfile();
+      openMyProfileModal();
+      showToast('Профиль', 'Фон профиля сброшен');
+    };
+  }
+
+  const bioInput = el('set-bio');
+  if (bioInput) {
+    bioInput.addEventListener('input', () => {
+      bioInput.style.height = 'auto';
+      bioInput.style.height = bioInput.scrollHeight + 'px';
+    });
+  }
+
+  el('save-profile-btn').onclick = async () => {
+    const c1 = el('set-banner-color').value;
+    const c2 = el('set-banner-color-2').value;
+    const bannerColorValue = c1 === c2 ? c1 : `${c1},${c2}`;
+    const payload = {
+      display_name: el('set-display-name').value.trim(),
+      bio: el('set-bio').value.trim(),
+      avatar_color: el('set-avatar-color').value,
+      banner_color: bannerColorValue
+    };
+    if (isUserPremium(state.profile)) {
+      const bg1 = el('set-profile-bg-1')?.value || '#140d24';
+      const bg2 = el('set-profile-bg-2')?.value || '#1d1433';
+      const existingBg = state.profile?.profile_bg || '';
+      if (!/^https?:\/\//i.test(existingBg)) {
+        payload.profile_bg = bg1 === bg2 ? bg1 : `${bg1},${bg2}`;
+      }
+      if (el('set-badge-emoji')) {
+        payload.premium_badge_emoji = el('set-badge-emoji').value || '⭐';
+      }
+    }
+    await sb.from('profiles').update(payload).eq('id', state.user.id);
+    await loadMyProfile();
+    openMyProfileModal();
+    showToast('Профиль', 'Изменения сохранены');
+  };
+
+  el('update-email-btn').onclick = async () => {
+    const email = el('set-new-email').value.trim();
+    if (!email) return;
+    const { error } = await sb.auth.updateUser({ email });
+    showToast('Email', error ? error.message : 'Подтвердите новый адрес по письму');
+  };
+
+  el('mfa-enable-btn').onclick = async () => {
+    const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp' });
+    if (error) { showToast('2FA', error.message); return; }
+    state.mfaEnrollId = data.id;
+    el('mfa-qr-img').src = data.totp.qr_code;
+    el('mfa-qr-wrap').classList.remove('hidden');
+  };
+
+  el('mfa-confirm-btn').onclick = async () => {
+    const code = el('mfa-enroll-code').value.trim();
+    const { data: ch } = await sb.auth.mfa.challenge({ factorId: state.mfaEnrollId });
+    const { error } = await sb.auth.mfa.verify({ factorId: state.mfaEnrollId, challengeId: ch.id, code });
+    if (error) { showToast('2FA', error.message); return; }
+    await sb.rpc('claim_mfa_reward');
+    await loadMyProfile();
+    await refreshMfaStatus();
+    showToast('2FA подключена', 'Начислено 100 MILE Coin');
+  };
+
+  el('mfa-disable-btn').onclick = async () => {
+    if (!state.mfaFactorId) return;
+    await sb.auth.mfa.unenroll({ factorId: state.mfaFactorId });
+    await refreshMfaStatus();
+  };
+
+  el('logout-btn').onclick = async () => {
+    await sb.auth.signOut();
+    location.reload();
+  };
+
+  el('wallet-btn').onclick = () => {
+    el('wallet-treb').textContent = Number(state.profile?.coins || 0).toFixed(2);
+    el('wallet-mile').textContent = Number(state.profile?.mile_coins || 0).toFixed(2);
+    el('wallet-address').textContent = state.profile?.wallet_address || state.user.id;
+    el('wallet-msg').textContent = '';
+    openModal('wallet-modal');
+  };
+
+  el('transfer-send-btn').onclick = async () => {
+    const to = el('transfer-to').value.trim().replace(/^@/, '');
+    const amount = Number(el('transfer-amount').value);
+    if (!to || !amount || amount <= 0) {
+      el('wallet-msg').textContent = 'Укажите получателя и сумму';
+      return;
+    }
+    const { error } = await sb.rpc('transfer_coins', { recipient_username: to, amount });
+    if (error) {
+      el('wallet-msg').textContent = error.message;
+      return;
+    }
+    el('wallet-msg').textContent = 'Перевод выполнен';
+    await loadMyProfile();
+    el('wallet-treb').textContent = Number(state.profile?.coins || 0).toFixed(2);
+    el('transfer-amount').value = '';
+
+    await loadAllProfiles();
+    const recipient = Array.from(state.profilesMap.values()).find(
+      (p) => (p.username || '').toLowerCase() === to.toLowerCase()
+    );
+    if (recipient && recipient.id !== state.user.id) {
+      const dmRoomId = await ensureDirectRoomId(recipient.id);
+      if (dmRoomId) {
+        const fromTag = '@' + (state.profile?.username || 'User').replace(/^@/, '');
+        const toTag = '@' + (recipient.username || to).replace(/^@/, '');
+        await sb.from('messages').insert({
+          room_id: dmRoomId,
+          user_id: state.user.id,
+          username: state.profile?.username || 'User',
+          content: `Перевод: ${fromTag} → ${toTag} • ${amount.toFixed(2)} TREB Coin`,
+          msg_type: 'system',
+          is_silent: false
+        });
+        if (state.activeRoomId === dmRoomId) {
+          await loadMessages(dmRoomId);
+        }
+      }
+    }
+  };
+
+  el('exchange-btn').onclick = () => {
+    el('exchange-msg').textContent = '';
+    openModal('exchange-modal');
+  };
+  el('exchange-confirm-btn').onclick = async () => {
+    const mileAmount = Number(el('exchange-amount').value);
+    if (!mileAmount || mileAmount <= 0) {
+      el('exchange-msg').textContent = 'Укажите количество MILE Coin';
+      return;
+    }
+    const { error } = await sb.rpc('exchange_mile_to_treb', { mile_amount: mileAmount });
+    el('exchange-msg').textContent = error ? error.message : 'Обмен выполнен';
+    await loadMyProfile();
+  };
+
+  el('new-chat-btn').onclick = () => {
+    el('create-msg').textContent = '';
+    openModal('new-chat-modal');
+  };
+  document.querySelectorAll('.create-tab').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('.create-tab').forEach((b) => b.classList.toggle('active', b === btn));
+      const t = btn.dataset.ctype;
+      el('create-dm-form').classList.toggle('hidden', t !== 'dm');
+      el('create-group-form').classList.toggle('hidden', t !== 'group');
+      el('create-channel-form').classList.toggle('hidden', t !== 'channel');
+    };
+  });
+
+  el('create-dm-btn').onclick = async () => {
+    const uname = el('dm-username').value.trim().replace(/^@/, '').toLowerCase();
+    const target = Array.from(state.profilesMap.values()).find((p) => (p.username || '').toLowerCase() === uname);
+    if (!target) { el('create-msg').textContent = 'Пользователь не найден'; return; }
+    closeModal('new-chat-modal');
+    await openDirectChatWithUser(target.id);
+  };
+
+  el('create-group-btn').onclick = async () => {
+    const name = el('group-name').value.trim();
+    const raw = el('group-members').value.split(',').map((s) => s.trim().replace(/^@/, '').toLowerCase()).filter(Boolean);
+    if (!name) return;
+    const { data: room } = await sb.from('rooms').insert({ name, is_group: true, is_channel: false, created_by: state.user.id }).select().single();
+    if (!room) return;
+    const rows = [{ room_id: room.id, user_id: state.user.id, role: 'owner' }];
+    raw.forEach((u) => {
+      const p = Array.from(state.profilesMap.values()).find((x) => (x.username || '').toLowerCase() === u);
+      if (p && p.id !== state.user.id) rows.push({ room_id: room.id, user_id: p.id, role: 'member' });
+    });
+    await sb.from('room_members').insert(rows);
+    closeModal('new-chat-modal');
+    await loadRooms();
+    await selectRoom(room.id);
+  };
+
+  el('create-channel-btn').onclick = async () => {
+    const name = el('channel-name').value.trim();
+    const channel_username = el('channel-username').value.trim().replace(/^@/, '');
+    const description = el('channel-desc').value.trim();
+    const is_public = el('channel-public').checked;
+    if (!name) return;
+    const { data: room } = await sb.from('rooms').insert({
+      name,
+      channel_username,
+      description,
+      is_public,
+      is_channel: true,
+      is_group: false,
+      show_views: true,
+      created_by: state.user.id
+    }).select().single();
+    if (!room) return;
+    await sb.from('room_members').insert({ room_id: room.id, user_id: state.user.id, role: 'owner' });
+    closeModal('new-chat-modal');
+    await loadRooms();
+    await selectRoom(room.id);
+  };
+
+  el('chat-header-info').onclick = () => {
+    const room = state.rooms.find((r) => r.id === state.activeRoomId);
+    if (!room) return;
+    if (room.is_channel) { openChannelProfile(); return; }
+    const otherId = getOtherMemberId(room);
+    if (!otherId) return;
+    const p = state.profilesMap.get(otherId);
+    if (!p) return;
+    applyBannerStyle(el('up-banner'), p.banner_url, p.banner_color);
+    applyProfileBg(el('up-body'), isUserPremium(p) ? p.profile_bg : '');
+    renderAvatar(el('up-avatar'), p, p.display_name || p.username);
+    el('up-name').textContent = p.display_name || p.username;
+    appendPremiumBadge(el('up-name'), p);
+    el('up-username').textContent = '@' + (p.username || 'User').replace(/^@/, '');
+    el('up-status').textContent = isOnline(p.last_seen) ? 'в сети' : 'не в сети';
+    el('up-bio').textContent = p.bio || 'Нет описания';
+    el('up-contact-btn').textContent = state.contactsSet.has(p.id) ? 'Удалить из контактов' : 'В контакты';
+    el('up-contact-btn').onclick = async () => {
+      if (state.contactsSet.has(p.id)) {
+        await sb.from('contacts').delete().eq('user_id', state.user.id).eq('contact_id', p.id);
+      } else {
+        await sb.from('contacts').insert({ user_id: state.user.id, contact_id: p.id });
+      }
+      await loadContacts();
+      el('up-contact-btn').textContent = state.contactsSet.has(p.id) ? 'Удалить из контактов' : 'В контакты';
+      if (state.activeRoomId) {
+        const active = state.rooms.find((r) => r.id === state.activeRoomId);
+        if (active) updateActiveHeader(active);
+      }
+      renderChatList();
+    };
+    el('up-dm-btn').onclick = () => { closeModal('user-profile-modal'); openDirectChatWithUser(p.id); };
+    openModal('user-profile-modal');
+  };
+
+  el('channel-profile-btn').onclick = openChannelProfile;
+  el('channel-settings-btn').onclick = openChannelSettings;
+  el('cp-settings-btn').onclick = () => { closeModal('channel-profile-modal'); openChannelSettings(); };
+  el('cp-sub-btn').onclick = toggleChannelSubscribe;
+  el('channel-sub-toggle-bar').onclick = toggleChannelSubscribe;
+
+  el('cp-mute-btn').onclick = () => {
+    if (!state.activeRoomId) return;
+    if (state.mutedRooms.has(state.activeRoomId)) state.mutedRooms.delete(state.activeRoomId);
+    else state.mutedRooms.add(state.activeRoomId);
+    localStorage.setItem('trebs_muted_rooms', JSON.stringify(Array.from(state.mutedRooms)));
+    openChannelProfile();
+  };
+
+  document.querySelectorAll('.cs-tab').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('.cs-tab').forEach((b) => b.classList.toggle('active', b === btn));
+      const t = btn.dataset.cstab;
+      el('cs-tab-general').classList.toggle('hidden', t !== 'general');
+      el('cs-tab-members').classList.toggle('hidden', t !== 'members');
+      el('cs-tab-stats').classList.toggle('hidden', t !== 'stats');
+    };
+  });
+
+  el('cs-avatar-btn').onclick = () => el('cs-avatar-file').click();
+  el('cs-avatar-file').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file || !state.activeRoomId) return;
+    const url = await uploadToBucket(file, 'channels');
+    if (url) {
+      await sb.from('rooms').update({ avatar_url: url }).eq('id', state.activeRoomId);
+      await loadRooms();
+    }
+  };
+
+  el('cs-banner-btn').onclick = () => el('cs-banner-file').click();
+  el('cs-banner-file').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file || !state.activeRoomId) return;
+    const url = await uploadToBucket(file, 'channels');
+    if (url) {
+      await sb.from('rooms').update({ banner_url: url }).eq('id', state.activeRoomId);
+      await loadRooms();
+    }
+  };
+
+  el('cs-save-btn').onclick = async () => {
+    if (!state.activeRoomId) return;
+    await sb.from('rooms').update({
+      name: el('cs-name').value.trim(),
+      channel_username: el('cs-username').value.trim().replace(/^@/, ''),
+      description: el('cs-desc').value.trim(),
+      is_public: el('cs-public').checked,
+      sign_messages: el('cs-sign').checked,
+      show_views: el('cs-views').checked
+    }).eq('id', state.activeRoomId);
+    await loadRooms();
+    showToast('Канал', 'Настройки сохранены');
+  };
+
+  el('cs-add-admin-btn').onclick = async () => {
+    const uname = el('cs-admin-username').value.trim().replace(/^@/, '').toLowerCase();
+    const target = Array.from(state.profilesMap.values()).find((p) => (p.username || '').toLowerCase() === uname);
+    if (!target || !state.activeRoomId) return;
+    await sb.from('room_members').upsert({ room_id: state.activeRoomId, user_id: target.id, role: 'admin' }, { onConflict: 'room_id,user_id' });
+    await loadRooms();
+    openChannelSettings();
+  };
+
+  el('cs-delete-btn').onclick = async () => {
+    if (!state.activeRoomId) return;
+    await sb.from('rooms').delete().eq('id', state.activeRoomId);
+    state.activeRoomId = null;
+    el('active-chat').classList.add('hidden');
+    el('empty-state').classList.remove('hidden');
+    closeModal('channel-settings-modal');
+    await loadRooms();
+  };
+
+  el('delete-chat-btn').onclick = async () => {
+    if (!state.activeRoomId) return;
+    const room = state.rooms.find((r) => r.id === state.activeRoomId);
+    if (room?.is_channel && room.name === OFFICIAL_CHANNEL_NAME) return;
+    await sb.from('rooms').delete().eq('id', state.activeRoomId);
+    state.activeRoomId = null;
+    el('active-chat').classList.add('hidden');
+    el('empty-state').classList.remove('hidden');
+    await loadRooms();
+  };
+
+  el('add-contact-btn').onclick = async () => {
+    const room = state.rooms.find((r) => r.id === state.activeRoomId);
+    const otherId = getOtherMemberId(room);
+    if (!otherId) return;
+    if (state.contactsSet.has(otherId)) {
+      await sb.from('contacts').delete().eq('user_id', state.user.id).eq('contact_id', otherId);
+      showToast('Контакты', 'Удалено из контактов');
+    } else {
+      await sb.from('contacts').insert({ user_id: state.user.id, contact_id: otherId });
+      showToast('Контакты', 'Добавлено в контакты');
+    }
+    await loadContacts();
+    updateActiveHeader(room);
+    renderChatList();
+  };
+
+  el('pinned-jump').onclick = () => {
+    const room = state.rooms.find((r) => r.id === state.activeRoomId);
+    if (!room?.pinned_message_id) return;
+    const node = el('msg-' + room.pinned_message_id);
+    if (node) node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  el('unpin-btn').onclick = async () => {
+    if (!state.activeRoomId) return;
+    await sb.from('rooms').update({ pinned_message_id: null }).eq('id', state.activeRoomId);
+    await loadRooms();
+    renderPinnedBar();
+  };
+
+  el('call-btn').onclick = () => startCall(false);
+  el('video-call-btn').onclick = () => startCall(true);
+  el('call-accept-btn').onclick = acceptIncomingCall;
+  el('call-hangup-btn').onclick = () => endCall(true);
+
+  el('call-mute-btn').onclick = () => {
+    state.isMuted = !state.isMuted;
+    state.localStream?.getAudioTracks().forEach((t) => { t.enabled = !state.isMuted; });
+    el('call-mute-btn').classList.toggle('active', state.isMuted);
+  };
+
+  el('call-cam-btn').onclick = async () => {
+    if (!state.pc) return;
+    const existingVideoTrack = state.localStream?.getVideoTracks()[0];
+    if (existingVideoTrack && !state.isScreenSharing) {
+      state.isCamOff = !state.isCamOff;
+      existingVideoTrack.enabled = !state.isCamOff;
+      el('call-cam-btn').classList.toggle('active', state.isCamOff);
+      if (state.callRoomId && state.callPeerId) {
+        await sendCallSignal(state.callRoomId, state.callPeerId, 'video-state', { hasVideo: !state.isCamOff });
+      }
+      updateCallPlaceholders();
+      return;
+    }
+    try {
+      const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+      const camTrack = camStream.getVideoTracks()[0];
+      if (state.screenStream) {
+        state.screenStream.getTracks().forEach((t) => t.stop());
+        state.screenStream = null;
+        state.isScreenSharing = false;
+        el('call-screen-btn').classList.remove('active');
+      }
+      if (state.localStream) {
+        state.localStream.getVideoTracks().forEach((t) => {
+          state.localStream.removeTrack(t);
+          t.stop();
+        });
+        state.localStream.addTrack(camTrack);
+      } else {
+        state.localStream = camStream;
+      }
+      state.isCamOff = false;
+      el('call-cam-btn').classList.remove('active');
+      await attachVideoTrack(camTrack, state.localStream);
+    } catch {
+      showToast('Камера', 'Не удалось включить камеру');
+    }
+  };
+
+  el('call-screen-btn').onclick = async () => {
+    if (!state.pc) return;
+    if (state.isScreenSharing && state.screenStream) {
+      state.screenStream.getTracks().forEach((t) => t.stop());
+      state.screenStream = null;
+      state.isScreenSharing = false;
+      el('call-screen-btn').classList.remove('active');
+      const camTrack = state.localStream?.getVideoTracks()[0];
+      const videoSender = state.pc.getSenders().find((s) => s.track?.kind === 'video');
+      const keepVideo = !!(camTrack && !state.isCamOff);
+      if (videoSender && camTrack) {
+        await videoSender.replaceTrack(camTrack);
+        el('local-video').srcObject = state.localStream;
+      } else if (videoSender) {
+        await videoSender.replaceTrack(null);
+      }
+      if (state.callRoomId && state.callPeerId) {
+        await sendCallSignal(state.callRoomId, state.callPeerId, 'video-state', { hasVideo: keepVideo });
+      }
+      updateCallPlaceholders();
+      return;
+    }
+    try {
+      const screen = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const track = screen.getVideoTracks()[0];
+      state.screenStream = screen;
+      state.isScreenSharing = true;
+      el('call-screen-btn').classList.add('active');
+      track.onended = () => {
+        if (state.isScreenSharing) el('call-screen-btn').click();
+      };
+      await attachVideoTrack(track, screen);
+    } catch {
+      showToast('Экран', 'Не удалось запустить демонстрацию экрана');
+    }
+  };
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  bindEvents();
+  initSession();
+});

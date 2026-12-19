@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trebs Chat</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23000000'/%3E%3Cpath d='M18 16h28v7H35.5v10.5c3-2.5 6.2-3.5 9.5-3.5v6.5c-3.8 0-6.8 1.3-9.5 4V48h-7V23H18v-7z' fill='%23ffffff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=0.0.29e">
+  <link rel="stylesheet" href="style.css?v=0.0.31">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body data-theme="purple">
@@ -178,7 +178,12 @@
             </div>
           </div>
           <div class="profile-right">
-            <span id="app-version" class="version-badge">0.0.29</span>
+            <span id="app-version" class="version-badge">0.0.31</span>
+            <button id="open-premium-btn" class="icon-btn premium-star-btn" type="button" title="Trebs Premium">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+              </svg>
+            </button>
             <button id="settings-btn" class="icon-btn" type="button" title="Настройки">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="3"/>
@@ -343,6 +348,33 @@
           <button class="theme-chip" data-theme="light" type="button">⚪ Светлая</button>
         </div>
 
+        <button id="settings-premium-btn" class="premium-cta-btn full-width" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Trebs Premium</span></button>
+
+        <div id="custom-theme-section" class="custom-theme-box">
+          <div class="section-head-row">
+            <label class="field-label">Своя тема приложения</label>
+            <span class="premium-mini-tag">Premium</span>
+          </div>
+          <div id="custom-theme-lock-note" class="premium-lock-note hidden">
+            <span>Доступно с подпиской Trebs Premium</span>
+            <button id="ct-open-premium-btn" class="primary-btn small" type="button">Открыть</button>
+          </div>
+          <div class="custom-theme-grid">
+            <label class="color-pick compact"><span>Фон</span><input id="ct-bg" type="color"></label>
+            <label class="color-pick compact"><span>Панели</span><input id="ct-surface" type="color"></label>
+            <label class="color-pick compact"><span>Карточки</span><input id="ct-surface2" type="color"></label>
+            <label class="color-pick compact"><span>Рамки</span><input id="ct-border" type="color"></label>
+            <label class="color-pick compact"><span>Текст</span><input id="ct-text" type="color"></label>
+            <label class="color-pick compact"><span>Акцент</span><input id="ct-accent" type="color"></label>
+            <label class="color-pick compact"><span>Мои сообщ.</span><input id="ct-bubble-out" type="color"></label>
+            <label class="color-pick compact"><span>Входящие</span><input id="ct-bubble-in" type="color"></label>
+          </div>
+          <div class="row-gap">
+            <button id="save-custom-theme-btn" class="primary-btn small" type="button">Сохранить тему</button>
+            <button id="reset-custom-theme-btn" class="secondary-btn small" type="button">Сбросить</button>
+          </div>
+        </div>
+
         <label class="field-label">Смена Email</label>
         <div class="row-gap">
           <input id="set-new-email" type="email" placeholder="new@example.com">
@@ -371,7 +403,7 @@
       <div id="mp-banner" class="profile-banner">
         <button class="modal-close" data-close="my-profile-modal" type="button">✕</button>
       </div>
-      <div class="profile-head-body">
+      <div id="mp-body" class="profile-head-body profile-body-bg">
         <div id="mp-avatar" class="avatar large"></div>
         <h3 id="mp-name">Пользователь</h3>
         <div id="mp-username" class="muted">@User</div>
@@ -404,6 +436,43 @@
               <input id="set-banner-color" type="color" title="Левый цвет">
               <input id="set-banner-color-2" type="color" title="Правый цвет">
             </div>
+          </div>
+        </div>
+
+        <div id="mp-premium-controls" class="custom-theme-box">
+          <div class="section-head-row">
+            <label class="field-label">Фон профиля и значок</label>
+            <span class="premium-mini-tag">Premium</span>
+          </div>
+          <div id="mp-premium-lock-note" class="premium-lock-note hidden">
+            <span>Анимированные аватар/баннер, фон профиля и значок</span>
+            <button id="mp-open-premium-btn" class="primary-btn small" type="button">Открыть</button>
+          </div>
+          <div class="row-gap">
+            <div class="color-pick">
+              <span>Градиент фона</span>
+              <div class="color-pair">
+                <input id="set-profile-bg-1" type="color" title="Верхний цвет">
+                <input id="set-profile-bg-2" type="color" title="Нижний цвет">
+              </div>
+            </div>
+            <label class="color-pick">
+              <span>Значок</span>
+              <select id="set-badge-emoji">
+                <option value="⭐">⭐</option>
+                <option value="💎">💎</option>
+                <option value="👑">👑</option>
+                <option value="🔥">🔥</option>
+                <option value="⚡">⚡</option>
+                <option value="🚀">🚀</option>
+                <option value="🌟">🌟</option>
+              </select>
+            </label>
+          </div>
+          <div class="row-gap">
+            <input id="set-profile-bg-file" type="file" accept="image/*" class="hidden">
+            <button id="set-profile-bg-btn" class="secondary-btn small" type="button">Загрузить фон</button>
+            <button id="remove-profile-bg-btn" class="danger-btn soft small hidden" type="button">Сбросить фон</button>
           </div>
         </div>
 
@@ -498,7 +567,7 @@
       <div id="up-banner" class="profile-banner">
         <button class="modal-close" data-close="user-profile-modal" type="button">✕</button>
       </div>
-      <div class="profile-head-body">
+      <div id="up-body" class="profile-head-body profile-body-bg">
         <div id="up-avatar" class="avatar large"></div>
         <h3 id="up-name">Пользователь</h3>
         <div id="up-username" class="muted">@User</div>
@@ -615,7 +684,17 @@
       </div>
       <div class="call-videos">
         <video id="remote-video" autoplay playsinline></video>
-        <video id="local-video" autoplay playsinline muted></video>
+        <div id="call-remote-placeholder" class="call-remote-placeholder">
+          <div id="call-peer-avatar" class="avatar call-avatar"></div>
+          <div id="call-peer-placeholder-name" class="call-placeholder-name">Собеседник</div>
+          <div id="call-peer-placeholder-sub" class="call-placeholder-sub muted">Аудиозвонок</div>
+        </div>
+        <div id="call-local-wrap" class="call-local-wrap">
+          <video id="local-video" autoplay playsinline muted></video>
+          <div id="call-local-placeholder" class="call-local-placeholder">
+            <div id="call-my-avatar" class="avatar small"></div>
+          </div>
+        </div>
       </div>
       <div class="call-controls">
         <button id="call-accept-btn" class="primary-btn hidden" type="button">Принять</button>
@@ -650,8 +729,38 @@
     </div>
   </div>
 
+  <div id="premium-modal" class="modal hidden">
+    <div class="modal-card wide premium-modal-card">
+      <div class="modal-head">
+        <h3 class="premium-title-row"><svg class="premium-title-star" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Trebs Premium</span></h3>
+        <button class="modal-close" data-close="premium-modal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="premium-status-bar">
+          <div id="premium-status-text" class="premium-status-text">Подписка не активна</div>
+          <div class="muted">Баланс: <strong id="premium-balance-val">0.00 TREB Coin</strong></div>
+        </div>
+        <div class="premium-perks-grid">
+          <div class="perk-item">Анимированные аватарки и баннеры (GIF / WebP)</div>
+          <div class="perk-item">Своя тема приложения с любыми цветами</div>
+          <div class="perk-item">Кастомный фон профиля (градиент или картинка)</div>
+          <div class="perk-item">Уникальный значок Premium рядом с именем</div>
+          <div class="perk-item">Лимит загрузки файлов 100 МБ вместо 50 МБ</div>
+          <div class="perk-item">Дополнительные реакции в каналах</div>
+        </div>
+        <div id="premium-plans-grid" class="premium-plans-grid"></div>
+        <p id="premium-msg" class="muted"></p>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="app.js?v=0.0.29e"></script>
+  <script src="js/config.js?v=0.0.31"></script>
+  <script src="js/auth.js?v=0.0.31"></script>
+  <script src="js/chats.js?v=0.0.31"></script>
+  <script src="js/calls.js?v=0.0.31"></script>
+  <script src="js/channels.js?v=0.0.31"></script>
+  <script src="js/app.js?v=0.0.31"></script>
 </body>
 </html>
