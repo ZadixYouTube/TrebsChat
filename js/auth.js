@@ -58,8 +58,8 @@ async function loadMyProfile() {
     el('my-name').textContent = data.display_name || data.username || 'Пользователь';
     appendPremiumBadge(el('my-name'), data);
     el('my-username').textContent = '@' + (data.username || 'User').replace(/^@/, '');
-    el('treb-balance').textContent = Number(data.coins || 0).toFixed(2);
-    el('mile-balance').textContent = Number(data.mile_coins || 0).toFixed(2);
+    el('treb-balance').textContent = formatCoin(data.coins);
+    el('mile-balance').textContent = formatCoin(data.mile_coins);
     renderAvatar(el('my-avatar'), data, data.display_name || data.username);
     const savedTheme = localStorage.getItem('trebs_theme');
     if (savedTheme === 'custom' && isUserPremium(data) && data.custom_theme) {
@@ -167,7 +167,7 @@ function openPremiumModal() {
     statusEl.classList.toggle('active', isPrem);
   }
   const balEl = el('premium-balance-val');
-  if (balEl) balEl.textContent = `${Number(p.coins || 0).toFixed(2)} TREB Coin`;
+  if (balEl) balEl.textContent = `${formatCoin(p.coins)} TREB Coin`;
   const grid = el('premium-plans-grid');
   if (grid) {
     grid.innerHTML = '';
@@ -216,7 +216,7 @@ function openPremiumModal() {
 async function buyPremiumPlan(months, price, label) {
   const bal = Number(state.profile?.coins || 0);
   if (bal < price) {
-    if (el('premium-msg')) el('premium-msg').textContent = `Недостаточно TREB Coin. Нужно ${price}, у вас ${bal.toFixed(2)}.`;
+    if (el('premium-msg')) el('premium-msg').textContent = `Недостаточно TREB Coin. Нужно ${formatCoin(price)}, у вас ${formatCoin(bal)}.`;
     return;
   }
   const { data, error } = await sb.rpc('buy_premium', { plan_months: months });

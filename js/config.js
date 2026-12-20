@@ -1,12 +1,14 @@
 const SUPABASE_URL = 'https://tbkqkozxghopwsajtbeg.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_azLi6g1BLT7qtHbo00-5NA_h0GxBFjK';
-const APP_VERSION = '0.0.31';
+const APP_VERSION = '0.0.32';
 const CALL_MILE_PER_MINUTE = 0.12;
 const MILE_TO_TREB_RATE = 25;
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const PREMIUM_MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 const ONLINE_WINDOW_MS = 65000;
-const OFFICIAL_CHANNEL_NAME = 'Новости Trebs Chat';
+const OFFICIAL_CHANNEL_NAME = 'Trebs Chat';
+const SYSTEM_CHANNEL_USERNAME = 'TrebsChat';
+const SYSTEM_CHANNEL_OWNER_USERNAME = 'Zadi';
 const CHANNEL_REACTIONS = ['👍', '❤️', '🔥', '🎉', '👏'];
 const PREMIUM_REACTIONS = ['💎', '⚡', '🚀', '👑', '🌟'];
 const PREMIUM_PLANS = [
@@ -47,6 +49,8 @@ const state = {
   pendingVerifyDisplayName: '',
   pendingResetEmail: '',
   rooms: [],
+  allRooms: [],
+  lastSentAt: 0,
   profilesMap: new Map(),
   contactsSet: new Set(),
   mutedRooms: new Set(JSON.parse(localStorage.getItem('trebs_muted_rooms') || '[]')),
@@ -189,12 +193,12 @@ function applyTheme(theme) {
     if (!ct) {
       try { ct = JSON.parse(localStorage.getItem('trebs_custom_theme') || 'null'); } catch (e) { ct = null; }
     }
-    if (ct && isUserPremium(state.profile)) {
+    if (ct && (!state.profile || isUserPremium(state.profile))) {
       document.body.setAttribute('data-theme', 'custom');
       localStorage.setItem('trebs_theme', 'custom');
       localStorage.setItem('trebs_custom_theme', JSON.stringify(ct));
       applyCustomThemeVars(ct);
-    } else {
+    } else if (state.profile) {
       clearCustomThemeVars();
       document.body.setAttribute('data-theme', 'purple');
       localStorage.setItem('trebs_theme', 'purple');
@@ -315,8 +319,9 @@ function renderAvatar(node, data, fallbackName) {
   node.style.backgroundImage = '';
   node.textContent = '';
   node.style.backgroundColor = data?.avatar_color || '#7c3aed';
-  if (data?.avatar_url) {
-    node.style.backgroundImage = `url("${data.avatar_url}")`;
+  const avatarUrl = safeImageUrl(data?.avatar_url);
+  if (avatarUrl) {
+    node.style.backgroundImage = `url("${avatarUrl}")`;
   } else {
     node.textContent = data?.avatar_emoji || label.charAt(0).toUpperCase();
   }
@@ -330,13 +335,17 @@ function getOtherMemberId(room) {
 
 function getRoomDisplay(room) {
   if (room.is_channel || room.is_group) {
+    const sys = isSystemChannel(room);
     return {
-      title: room.name || 'Чат',
-      avatarData: room,
+      title: sys ? 'Trebs Chat' : (room.name || 'Чат'),
+      avatarData: sys ? { ...room, avatar_color: room.avatar_color || '#7c3aed', avatar_emoji: room.avatar_emoji || 'T' } : room,
       online: false,
-      subtitle: room.is_channel
-        ? `${room.is_public ? 'Публичный канал' : 'Приватный канал'} • ${(room.members || []).length} подп.`
-        : `${(room.members || []).length} участн.`
+      isSystem: sys,
+      subtitle: sys
+        ? 'Системные сообщения • @TrebsChat'
+        : (room.is_channel
+          ? `${room.is_public ? 'Публичный канал' : 'Приватный канал'} • ${(room.members || []).length} подп.`
+          : `${(room.members || []).length} участн.`)
     };
   }
   const otherId = getOtherMemberId(room);
@@ -359,6 +368,7 @@ function getMyRoleInRoom(room) {
 
 function isChannelAdmin(room) {
   if (!room || !room.is_channel) return false;
+  if (isSystemChannel(room)) return canPostInSystemChannel();
   const role = getMyRoleInRoom(room);
   return role === 'owner' || role === 'admin';
 }
@@ -366,4 +376,94 @@ function isChannelAdmin(room) {
 async function pingPresence() {
   if (!state.user) return;
   await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', state.user.id);
+}
+
+function isSystemChannel(room) {
+  if (!room) return false;
+  if (room.is_system) return true;
+  const uname = (room.channel_username || '').replace(/^@/, '').toLowerCase();
+  return !!room.is_channel && uname === SYSTEM_CHANNEL_USERNAME.toLowerCase();
+}
+
+function canPostInSystemChannel() {
+  const uname = (state.profile?.username || '').replace(/^@/, '').toLowerCase();
+  return uname === SYSTEM_CHANNEL_OWNER_USERNAME.toLowerCase();
+}
+
+function safeUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return '';
+}
+
+function safeImageUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(trimmed)) return trimmed;
+  return '';
+}
+
+function validateUploadFile(file) {
+  if (!file) return false;
+  const blockedExt = /\.(html?|js|mjs|cjs|exe|bat|cmd|sh|ps1|svg|php|py)$/i;
+  if (blockedExt.test(file.name || '')) {
+    showToast('Безопасность', 'Этот тип файла запрещён для загрузки');
+    return false;
+  }
+  return true;
+}
+
+function hexToRgb(hex) {
+  const clean = (hex || '#7c3aed').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+  const num = parseInt(full, 16);
+  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+}
+
+function mixHex(hex1, hex2, ratio) {
+  const a = hexToRgb(hex1);
+  const b = hexToRgb(hex2);
+  const mix = (x, y) => Math.round(x + (y - x) * ratio);
+  const toHex = (n) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+  return '#' + toHex(mix(a.r, b.r)) + toHex(mix(a.g, b.g)) + toHex(mix(a.b, b.b));
+}
+
+function generateThemeFromAccent(accentHex, isLight) {
+  const accent = /^#[0-9a-f]{6}$/i.test(accentHex || '') ? accentHex : '#7c3aed';
+  if (isLight) {
+    return {
+      bg: mixHex('#f5f7fb', accent, 0.06),
+      surface: mixHex('#ffffff', accent, 0.03),
+      surface2: mixHex('#eef1f7', accent, 0.08),
+      border: mixHex('#d5dbe6', accent, 0.16),
+      text: '#111827',
+      muted: '#5b6475',
+      accent,
+      bubbleOut: mixHex(accent, '#ffffff', 0.15),
+      bubbleIn: mixHex('#e8ecf4', accent, 0.06)
+    };
+  }
+  return {
+    bg: mixHex('#09090d', accent, 0.10),
+    surface: mixHex('#111218', accent, 0.13),
+    surface2: mixHex('#181a24', accent, 0.16),
+    border: mixHex('#272a38', accent, 0.22),
+    text: '#f5f7fb',
+    muted: '#9ca3b5',
+    accent,
+    bubbleOut: mixHex('#1f1933', accent, 0.65),
+    bubbleIn: mixHex('#181a24', accent, 0.14)
+  };
+}
+
+function formatCoin(value) {
+  const num = Number(value || 0);
+  return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function isOwnerAdmin() {
+  const uname = (state.profile?.username || '').replace(/^@/, '').toLowerCase();
+  return uname === SYSTEM_CHANNEL_OWNER_USERNAME.toLowerCase();
 }

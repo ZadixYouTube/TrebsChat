@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trebs Chat</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23000000'/%3E%3Cpath d='M18 16h28v7H35.5v10.5c3-2.5 6.2-3.5 9.5-3.5v6.5c-3.8 0-6.8 1.3-9.5 4V48h-7V23H18v-7z' fill='%23ffffff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=0.0.31">
+  <link rel="stylesheet" href="style.css?v=0.0.32">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body data-theme="purple">
@@ -178,7 +178,7 @@
             </div>
           </div>
           <div class="profile-right">
-            <span id="app-version" class="version-badge">0.0.31</span>
+            <span id="app-version" class="version-badge">0.0.32</span>
             <button id="open-premium-btn" class="icon-btn premium-star-btn" type="button" title="Trebs Premium">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
@@ -359,7 +359,21 @@
             <span>Доступно с подпиской Trebs Premium</span>
             <button id="ct-open-premium-btn" class="primary-btn small" type="button">Открыть</button>
           </div>
-          <div class="custom-theme-grid">
+          <div class="ct-mode-tabs">
+            <button class="ct-mode-btn active" data-ctmode="simple" type="button">Быстрый</button>
+            <button class="ct-mode-btn" data-ctmode="full" type="button">Детальный</button>
+          </div>
+          <div id="ct-simple-panel" class="ct-simple-panel">
+            <label class="color-pick compact"><span>Основной цвет</span><input id="ct-simple-accent" type="color" value="#7c3aed"></label>
+            <label class="color-pick compact">
+              <span>Стиль</span>
+              <select id="ct-simple-mode">
+                <option value="dark">Тёмный</option>
+                <option value="light">Светлый</option>
+              </select>
+            </label>
+          </div>
+          <div id="ct-full-panel" class="custom-theme-grid hidden">
             <label class="color-pick compact"><span>Фон</span><input id="ct-bg" type="color"></label>
             <label class="color-pick compact"><span>Панели</span><input id="ct-surface" type="color"></label>
             <label class="color-pick compact"><span>Карточки</span><input id="ct-surface2" type="color"></label>
@@ -586,7 +600,7 @@
       <div id="cp-banner" class="profile-banner">
         <button class="modal-close" data-close="channel-profile-modal" type="button">✕</button>
       </div>
-      <div class="profile-head-body">
+      <div id="cp-body" class="profile-head-body profile-body-bg">
         <div id="cp-avatar" class="avatar large"></div>
         <h3 id="cp-name">Канал</h3>
         <div id="cp-username" class="muted">@channel</div>
@@ -631,6 +645,31 @@
             <button id="cs-avatar-btn" class="secondary-btn" type="button">Аватар канала</button>
             <input id="cs-banner-file" type="file" accept="image/*" class="hidden">
             <button id="cs-banner-btn" class="secondary-btn" type="button">Баннер канала</button>
+          </div>
+          <div class="row-gap">
+            <label class="color-pick compact">
+              <span>Цвет аватара</span>
+              <input id="cs-avatar-color" type="color" value="#7c3aed">
+            </label>
+            <div class="color-pick compact">
+              <span>Градиент баннера</span>
+              <div class="color-pair">
+                <input id="cs-banner-color" type="color" value="#7c3aed">
+                <input id="cs-banner-color-2" type="color" value="#ec4899">
+              </div>
+            </div>
+          </div>
+          <div class="row-gap channel-bg-controls">
+            <div class="color-pick compact">
+              <span>Градиент фона</span>
+              <div class="color-pair">
+                <input id="cs-bg-1" type="color" value="#140d24">
+                <input id="cs-bg-2" type="color" value="#1d1433">
+              </div>
+            </div>
+            <input id="cs-bg-file" type="file" accept="image/*" class="hidden">
+            <button id="cs-bg-btn" class="secondary-btn small" type="button">Фон</button>
+            <button id="cs-bg-remove-btn" class="danger-btn soft small hidden" type="button">Сбросить</button>
           </div>
           <label class="check-row"><input id="cs-public" type="checkbox"> Публичный канал</label>
           <label class="check-row"><input id="cs-sign" type="checkbox"> Подписывать посты именем автора</label>
@@ -756,11 +795,32 @@
 
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="js/config.js?v=0.0.31"></script>
-  <script src="js/auth.js?v=0.0.31"></script>
-  <script src="js/chats.js?v=0.0.31"></script>
-  <script src="js/calls.js?v=0.0.31"></script>
-  <script src="js/channels.js?v=0.0.31"></script>
-  <script src="js/app.js?v=0.0.31"></script>
+  <div id="image-crop-modal" class="modal hidden">
+    <div class="modal-card crop-modal-card">
+      <div class="modal-head">
+        <h3 id="crop-modal-title">Позиция изображения</h3>
+        <button class="icon-btn small modal-close" type="button" data-close="image-crop-modal">✕</button>
+      </div>
+      <div class="crop-hint">Перетащите картинку и выберите масштаб</div>
+      <div id="crop-stage" class="crop-stage crop-circle">
+        <img id="crop-image" alt="" draggable="false">
+      </div>
+      <div class="crop-controls">
+        <input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1">
+        <button id="crop-reset-btn" class="secondary-btn small" type="button">По центру</button>
+      </div>
+      <div class="crop-actions">
+        <button id="crop-cancel-btn" class="secondary-btn" type="button">Отмена</button>
+        <button id="crop-apply-btn" class="primary-btn" type="button">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js?v=0.0.32"></script>
+  <script src="js/auth.js?v=0.0.32"></script>
+  <script src="js/chats.js?v=0.0.32"></script>
+  <script src="js/calls.js?v=0.0.32"></script>
+  <script src="js/channels.js?v=0.0.32"></script>
+  <script src="js/app.js?v=0.0.32"></script>
 </body>
 </html>

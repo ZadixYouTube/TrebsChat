@@ -15,8 +15,9 @@ async function loadRooms() {
     .eq('user_id', state.user.id);
   const myRoomIds = (memberships || []).map((m) => m.room_id);
   const { data: allRooms } = await sb.from('rooms').select('*');
+  state.allRooms = allRooms || [];
   const visible = (allRooms || []).filter(
-    (r) => myRoomIds.includes(r.id) || (r.is_channel && r.is_public)
+    (r) => myRoomIds.includes(r.id) || isSystemChannel(r)
   );
   const visibleIds = visible.map((r) => r.id);
   let allMembers = [];
@@ -88,6 +89,7 @@ function renderChatList() {
     return;
   }
 
+  const myIds = new Set(state.rooms.map((r) => r.id));
   const filtered = state.rooms.filter((r) => {
     if (state.activeFilter === 'dm' && (r.is_group || r.is_channel)) return false;
     if (state.activeFilter === 'group' && (!r.is_group || r.is_channel)) return false;
@@ -96,6 +98,14 @@ function renderChatList() {
     const disp = getRoomDisplay(r);
     return disp.title.toLowerCase().includes(q) || disp.subtitle.toLowerCase().includes(q);
   });
+  const discoverable = q && (state.activeFilter === 'all' || state.activeFilter === 'channel')
+    ? (state.allRooms || []).filter((r) => {
+      if (!r.is_channel || !r.is_public || myIds.has(r.id) || isSystemChannel(r)) return false;
+      const t = (r.name || '').toLowerCase();
+      const u = (r.channel_username || '').replace(/^@/, '').toLowerCase();
+      return t.includes(q) || u.includes(q.replace(/^@/, ''));
+    })
+    : [];
 
   filtered.forEach((r) => {
     const disp = getRoomDisplay(r);
@@ -116,7 +126,15 @@ function renderChatList() {
     const name = document.createElement('div');
     name.className = 'chat-item-name';
     name.textContent = disp.title;
-    if (!r.is_channel && !r.is_group) appendPremiumBadge(name, disp.avatarData);
+    if (isSystemChannel(r)) {
+      const vBadge = document.createElement('span');
+      vBadge.className = 'system-verified-badge';
+      vBadge.title = 'Официальный системный чат';
+      vBadge.textContent = '✓';
+      name.appendChild(vBadge);
+    } else if (!r.is_channel && !r.is_group) {
+      appendPremiumBadge(name, disp.avatarData);
+    }
     top.appendChild(name);
     const sub = document.createElement('div');
     sub.className = 'chat-item-sub';
@@ -128,6 +146,43 @@ function renderChatList() {
     row.onclick = () => selectRoom(r.id);
     list.appendChild(row);
   });
+
+  if (discoverable.length > 0) {
+    const hdr = document.createElement('div');
+    hdr.className = 'channel-search-section muted';
+    hdr.textContent = 'Найденные публичные каналы';
+    list.appendChild(hdr);
+    discoverable.forEach((r) => {
+      const row = document.createElement('div');
+      row.className = 'chat-item';
+      const av = document.createElement('div');
+      av.className = 'avatar';
+      renderAvatar(av, r, r.name);
+      const meta = document.createElement('div');
+      meta.className = 'chat-item-meta';
+      const name = document.createElement('div');
+      name.className = 'chat-item-name';
+      name.textContent = r.name || 'Канал';
+      const sub = document.createElement('div');
+      sub.className = 'chat-item-sub';
+      sub.textContent = r.channel_username ? '@' + r.channel_username.replace(/^@/, '') : 'Публичный канал';
+      meta.appendChild(name);
+      meta.appendChild(sub);
+      const joinBtn = document.createElement('button');
+      joinBtn.type = 'button';
+      joinBtn.className = 'primary-btn small';
+      joinBtn.textContent = 'Подписаться';
+      joinBtn.onclick = async (e) => {
+        e.stopPropagation();
+        await toggleChannelSubscribe(r.id);
+        await selectRoom(r.id);
+      };
+      row.appendChild(av);
+      row.appendChild(meta);
+      row.appendChild(joinBtn);
+      list.appendChild(row);
+    });
+  }
 }
 
 async function ensureDirectRoomId(targetUserId) {
@@ -173,7 +228,15 @@ function updateActiveHeader(room) {
   const disp = getRoomDisplay(room);
   renderAvatar(el('chat-avatar'), disp.avatarData, disp.title);
   el('chat-title').textContent = disp.title;
-  if (!room.is_channel && !room.is_group) appendPremiumBadge(el('chat-title'), disp.avatarData);
+  if (isSystemChannel(room)) {
+    const vBadge = document.createElement('span');
+    vBadge.className = 'system-verified-badge';
+    vBadge.title = 'Официальный системный чат';
+    vBadge.textContent = '✓';
+    el('chat-title').appendChild(vBadge);
+  } else if (!room.is_channel && !room.is_group) {
+    appendPremiumBadge(el('chat-title'), disp.avatarData);
+  }
   el('chat-subtitle').textContent = disp.subtitle;
 
   const isCh = !!room.is_channel;
@@ -185,7 +248,7 @@ function updateActiveHeader(room) {
   el('add-contact-btn').classList.toggle('hidden', !isDm);
   el('call-btn').classList.toggle('hidden', !isDm);
   el('video-call-btn').classList.toggle('hidden', !isDm);
-  el('delete-chat-btn').classList.toggle('hidden', isCh && room.name === OFFICIAL_CHANNEL_NAME);
+  el('delete-chat-btn').classList.toggle('hidden', isSystemChannel(room));
   el('silent-post-btn').classList.toggle('hidden', !isCh);
 
   if (isDm) {
@@ -198,6 +261,7 @@ function updateActiveHeader(room) {
   el('composer').classList.toggle('hidden', !canCompose);
   el('channel-readonly-bar').classList.toggle('hidden', canCompose);
   if (!canCompose) {
+    el('channel-sub-toggle-bar').classList.toggle('hidden', isSystemChannel(room));
     el('channel-sub-toggle-bar').textContent = isMember ? 'Отписаться' : 'Подписаться';
   }
 }
@@ -252,7 +316,7 @@ function renderPinnedBar() {
     return;
   }
   const msg = state.messages.find((m) => String(m.id) === String(room.pinned_message_id));
-  if (!msg) {
+  if (!msg || (msg.deleted_at && !isUserPremium(state.profile))) {
     el('pinned-bar').classList.add('hidden');
     return;
   }
@@ -271,7 +335,10 @@ function renderMessages() {
   const otherMembers = (room.members || []).filter((m) => m.user_id !== state.user.id);
   let lastDate = '';
 
+  const viewerIsPrem = isUserPremium(state.profile);
+  const sysRoom = isSystemChannel(room);
   state.messages.forEach((m) => {
+    if (m.deleted_at && !viewerIsPrem) return;
     const dateLabel = formatDateDivider(m.created_at);
     if (dateLabel !== lastDate) {
       lastDate = dateLabel;
@@ -296,7 +363,7 @@ function renderMessages() {
       return;
     }
 
-    const mine = m.user_id === state.user.id;
+    const mine = sysRoom ? false : (m.user_id === state.user.id);
     const row = document.createElement('div');
     row.className = 'msg-row ' + (mine ? 'out' : 'in');
     row.id = 'msg-' + m.id;
@@ -310,48 +377,61 @@ function renderMessages() {
     }
 
     const bubble = document.createElement('div');
-    bubble.className = 'msg-bubble';
+    bubble.className = 'msg-bubble' + (mine ? ' mine' : '') + (m.deleted_at ? ' is-deleted' : '');
 
-    if (!mine && (room.is_group || (isCh && room.sign_messages))) {
+    if (m.deleted_at && viewerIsPrem) {
+      const delTag = document.createElement('div');
+      delTag.className = 'deleted-badge';
+      delTag.textContent = 'Удалено';
+      bubble.appendChild(delTag);
+    }
+    if (sysRoom) {
+      const author = document.createElement('div');
+      author.className = 'msg-author system-author';
+      author.textContent = 'Trebs Chat ✓';
+      bubble.appendChild(author);
+    } else if (!mine && (room.is_group || (isCh && room.sign_messages))) {
       const author = document.createElement('div');
       author.className = 'msg-author';
       author.textContent = sender?.display_name || m.username || 'Пользователь';
       bubble.appendChild(author);
     }
 
-    if (m.msg_type === 'image' && m.media_url) {
+    const mediaUrl = safeUrl(m.media_url);
+    if (m.msg_type === 'image' && mediaUrl) {
       const img = document.createElement('img');
       img.className = 'msg-media';
-      img.src = m.media_url;
-      img.onclick = () => openLightbox('image', m.media_url);
+      img.src = mediaUrl;
+      img.onclick = () => openLightbox('image', mediaUrl);
       bubble.appendChild(img);
-    } else if (m.msg_type === 'video' && m.media_url) {
+    } else if (m.msg_type === 'video' && mediaUrl) {
       const vid = document.createElement('video');
       vid.className = 'msg-media';
-      vid.src = m.media_url;
+      vid.src = mediaUrl;
       vid.controls = true;
       bubble.appendChild(vid);
-    } else if (m.msg_type === 'video_note' && m.media_url) {
+    } else if (m.msg_type === 'video_note' && mediaUrl) {
       const vid = document.createElement('video');
       vid.className = 'msg-video-note';
-      vid.src = m.media_url;
+      vid.src = mediaUrl;
       vid.loop = true;
       vid.muted = true;
       vid.autoplay = true;
       vid.playsInline = true;
-      vid.onclick = () => openLightbox('video', m.media_url);
+      vid.onclick = () => openLightbox('video', mediaUrl);
       bubble.appendChild(vid);
-    } else if (m.msg_type === 'audio' && m.media_url) {
+    } else if (m.msg_type === 'audio' && mediaUrl) {
       const aud = document.createElement('audio');
       aud.className = 'msg-audio';
-      aud.src = m.media_url;
+      aud.src = mediaUrl;
       aud.controls = true;
       bubble.appendChild(aud);
-    } else if (m.msg_type === 'file' && m.media_url) {
+    } else if (m.msg_type === 'file' && mediaUrl) {
       const link = document.createElement('a');
       link.className = 'msg-file-link';
-      link.href = m.media_url;
+      link.href = mediaUrl;
       link.target = '_blank';
+      link.rel = 'noopener noreferrer';
       link.textContent = m.file_name || 'Файл';
       bubble.appendChild(link);
     }
@@ -404,7 +484,10 @@ function renderMessages() {
 
     const actions = document.createElement('span');
     actions.className = 'msg-actions';
-    if (isCh && admin) {
+    const isOwnReal = m.user_id === state.user.id;
+    const canPin = !m.deleted_at && (!isCh || admin);
+    const canDelete = isOwnReal || (isCh && admin);
+    if (canPin) {
       const pinBtn = document.createElement('button');
       pinBtn.type = 'button';
       pinBtn.className = 'msg-action-btn';
@@ -413,14 +496,23 @@ function renderMessages() {
       pinBtn.onclick = () => pinMessage(m.id);
       actions.appendChild(pinBtn);
     }
-    if (mine || (isCh && admin)) {
+    if (canDelete && !m.deleted_at) {
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'msg-action-btn';
       delBtn.title = 'Удалить';
       delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
-      delBtn.onclick = () => deleteMessage(m.id);
+      delBtn.onclick = () => deleteMessage(m.id, false);
       actions.appendChild(delBtn);
+    }
+    if (canDelete && viewerIsPrem) {
+      const hardBtn = document.createElement('button');
+      hardBtn.type = 'button';
+      hardBtn.className = 'msg-action-btn danger';
+      hardBtn.title = 'Удалить навсегда (даже у Premium)';
+      hardBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><line x1="10" y1="11" x2="14" y2="15"/><line x1="14" y1="11" x2="10" y2="15"/></svg>';
+      hardBtn.onclick = () => deleteMessage(m.id, true);
+      actions.appendChild(hardBtn);
     }
     meta.appendChild(actions);
     bubble.appendChild(meta);
@@ -436,30 +528,63 @@ async function sendMessage() {
   const input = el('msg-input');
   const content = input.value.trim();
   if (!content || !state.activeRoomId) return;
+  const now = Date.now();
+  if (now - (state.lastSentAt || 0) < 450) return;
   const room = state.rooms.find((r) => r.id === state.activeRoomId);
   if (room?.is_channel && !isChannelAdmin(room)) return;
 
+  state.lastSentAt = now;
   input.value = '';
   autoResizeMsgInput();
-  await sb.from('messages').insert({
+  const sys = isSystemChannel(room);
+  const { error } = await sb.from('messages').insert({
     room_id: state.activeRoomId,
     user_id: state.user.id,
-    username: state.profile?.username || state.user.email,
+    username: sys ? 'TrebsChat' : (state.profile?.username || state.user.email),
     content,
     msg_type: 'text',
     is_silent: !!room?.is_channel && state.silentPostMode
   });
+  if (error) showToast('Ошибка отправки', error.message);
 }
 
-async function deleteMessage(msgId) {
-  await sb.from('messages').delete().eq('id', msgId);
+async function deleteMessage(msgId, hard) {
+  if (hard) {
+    if (!isUserPremium(state.profile)) {
+      showToast('Trebs Premium', 'Удаление навсегда доступно только с Premium', openPremiumModal);
+      return;
+    }
+    const { error } = await sb.rpc('hard_delete_message', { target_msg_id: msgId });
+    if (error) {
+      showToast('Ошибка удаления', error.message);
+      return;
+    }
+  } else {
+    const { error } = await sb.from('messages').update({
+      deleted_at: new Date().toISOString(),
+      deleted_by: state.user.id
+    }).eq('id', msgId);
+    if (error) {
+      showToast('Ошибка удаления', error.message);
+      return;
+    }
+  }
   await loadMessages(state.activeRoomId);
 }
 
 async function pinMessage(msgId) {
-  await sb.from('rooms').update({ pinned_message_id: msgId }).eq('id', state.activeRoomId);
-  await loadRooms();
+  const { error } = await sb
+    .from('rooms')
+    .update({ pinned_message_id: msgId })
+    .eq('id', state.activeRoomId);
+  if (error) {
+    showToast('Не удалось закрепить', error.message);
+    return;
+  }
+  const room = state.rooms.find((r) => r.id === state.activeRoomId);
+  if (room) room.pinned_message_id = msgId;
   renderPinnedBar();
+  showToast('Готово', 'Сообщение закреплено');
 }
 
 async function toggleReaction(msgId, emoji) {
@@ -480,6 +605,7 @@ async function toggleReaction(msgId, emoji) {
 }
 
 async function uploadToBucket(file, folder) {
+  if (!validateUploadFile(file)) return null;
   const isPrem = isUserPremium(state.profile);
   const limitBytes = isPrem ? PREMIUM_MAX_UPLOAD_BYTES : MAX_UPLOAD_BYTES;
   if (file.size > limitBytes) {
@@ -555,18 +681,23 @@ function subscribeRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, async (payload) => {
       if (payload.eventType === 'INSERT') {
         const msg = payload.new;
+        const targetRoom = state.rooms.find((r) => r.id === msg.room_id);
+        if (!targetRoom || msg.deleted_at) return;
         if (msg.room_id === state.activeRoomId) {
           await markRoomRead(msg.room_id);
           await loadMessages(msg.room_id);
         } else if (msg.user_id !== state.user.id && !msg.is_silent && !state.mutedRooms.has(msg.room_id)) {
+          const sys = isSystemChannel(targetRoom);
           const sender = state.profilesMap.get(msg.user_id);
-          const title = sender?.display_name || msg.username || 'Новое сообщение';
+          const title = sys ? 'Trebs Chat' : (sender?.display_name || msg.username || 'Новое сообщение');
           const body = msg.content || 'Медиафайл';
           showToast(title, body, () => selectRoom(msg.room_id));
           if ('Notification' in window && Notification.permission === 'granted') {
             new Notification(title, { body });
           }
         }
+      } else if (payload.eventType === 'UPDATE' && payload.new?.room_id === state.activeRoomId) {
+        await loadMessages(state.activeRoomId);
       } else if (payload.eventType === 'DELETE' && payload.old?.room_id === state.activeRoomId) {
         await loadMessages(state.activeRoomId);
       }

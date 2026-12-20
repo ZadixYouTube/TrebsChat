@@ -278,6 +278,43 @@ function bindEvents() {
     openPremiumModal();
   };
 
+
+  document.querySelectorAll('.ct-mode-btn').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('.ct-mode-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      const mode = btn.dataset.ctmode;
+      if (el('ct-simple-panel')) el('ct-simple-panel').classList.toggle('hidden', mode !== 'simple');
+      if (el('ct-full-panel')) el('ct-full-panel').classList.toggle('hidden', mode !== 'full');
+    };
+  });
+
+  const applySimpleTheme = () => {
+    if (!isUserPremium(state.profile)) {
+      showToast('Trebs Premium', 'Свои темы доступны только с подпиской Premium');
+      return;
+    }
+    const accent = el('ct-simple-accent')?.value || '#7c3aed';
+    const isLight = (el('ct-simple-mode')?.value || 'dark') === 'light';
+    const generated = generateThemeFromAccent(accent, isLight);
+    const map = {
+      'ct-bg': generated.bg,
+      'ct-surface': generated.surface,
+      'ct-surface2': generated.surface2,
+      'ct-border': generated.border,
+      'ct-text': generated.text,
+      'ct-accent': generated.accent,
+      'ct-bubble-out': generated.bubbleOut,
+      'ct-bubble-in': generated.bubbleIn
+    };
+    Object.entries(map).forEach(([id, val]) => {
+      if (el(id)) el(id).value = val;
+    });
+    applyCustomThemeVars(generated);
+    document.body.setAttribute('data-theme', 'custom');
+  };
+  if (el('ct-simple-accent')) el('ct-simple-accent').oninput = applySimpleTheme;
+  if (el('ct-simple-mode')) el('ct-simple-mode').onchange = applySimpleTheme;
+
   ['ct-bg', 'ct-surface', 'ct-surface2', 'ct-border', 'ct-text', 'ct-accent', 'ct-bubble-out', 'ct-bubble-in'].forEach((id) => {
     if (el(id)) {
       el(id).oninput = () => {
@@ -343,11 +380,18 @@ function bindEvents() {
       showToast('Trebs Premium', 'Анимированные аватарки доступны только с Premium', openPremiumModal);
       return;
     }
-    const url = await uploadToBucket(file, 'avatars');
-    if (url) {
-      await sb.from('profiles').update({ avatar_url: url }).eq('id', state.user.id);
-      await loadMyProfile();
-      openMyProfileModal();
+    const saveAvatar = async (finalFile) => {
+      const url = await uploadToBucket(finalFile, 'avatars');
+      if (url) {
+        await sb.from('profiles').update({ avatar_url: url }).eq('id', state.user.id);
+        await loadMyProfile();
+        openMyProfileModal();
+      }
+    };
+    if (animated) {
+      await saveAvatar(file);
+    } else {
+      openImageCropper(file, { title: 'Позиция аватара', shape: 'circle', outW: 512, outH: 512 }, saveAvatar);
     }
     e.target.value = '';
   };
@@ -362,11 +406,18 @@ function bindEvents() {
       showToast('Trebs Premium', 'Анимированные баннеры доступны только с Premium', openPremiumModal);
       return;
     }
-    const url = await uploadToBucket(file, 'banners');
-    if (url) {
-      await sb.from('profiles').update({ banner_url: url }).eq('id', state.user.id);
-      await loadMyProfile();
-      openMyProfileModal();
+    const saveBanner = async (finalFile) => {
+      const url = await uploadToBucket(finalFile, 'banners');
+      if (url) {
+        await sb.from('profiles').update({ banner_url: url }).eq('id', state.user.id);
+        await loadMyProfile();
+        openMyProfileModal();
+      }
+    };
+    if (animated) {
+      await saveBanner(file);
+    } else {
+      openImageCropper(file, { title: 'Позиция баннера', shape: 'banner', outW: 1200, outH: 400 }, saveBanner);
     }
     e.target.value = '';
   };
@@ -407,12 +458,20 @@ function bindEvents() {
         openPremiumModal();
         return;
       }
-      const url = await uploadToBucket(file, 'profile_bg');
-      if (url) {
-        await sb.from('profiles').update({ profile_bg: url }).eq('id', state.user.id);
-        await loadMyProfile();
-        openMyProfileModal();
-        showToast('Профиль', 'Фон профиля обновлён');
+      const animated = await isAnimatedMedia(file);
+      const saveBg = async (finalFile) => {
+        const url = await uploadToBucket(finalFile, 'profile_bg');
+        if (url) {
+          await sb.from('profiles').update({ profile_bg: url }).eq('id', state.user.id);
+          await loadMyProfile();
+          openMyProfileModal();
+          showToast('Профиль', 'Фон профиля обновлён');
+        }
+      };
+      if (animated) {
+        await saveBg(file);
+      } else {
+        openImageCropper(file, { title: 'Позиция фона профиля', shape: 'bg', outW: 900, outH: 1200 }, saveBg);
       }
       e.target.value = '';
     };
@@ -500,8 +559,8 @@ function bindEvents() {
   };
 
   el('wallet-btn').onclick = () => {
-    el('wallet-treb').textContent = Number(state.profile?.coins || 0).toFixed(2);
-    el('wallet-mile').textContent = Number(state.profile?.mile_coins || 0).toFixed(2);
+    el('wallet-treb').textContent = formatCoin(state.profile?.coins);
+    el('wallet-mile').textContent = formatCoin(state.profile?.mile_coins);
     el('wallet-address').textContent = state.profile?.wallet_address || state.user.id;
     el('wallet-msg').textContent = '';
     openModal('wallet-modal');
@@ -521,7 +580,7 @@ function bindEvents() {
     }
     el('wallet-msg').textContent = 'Перевод выполнен';
     await loadMyProfile();
-    el('wallet-treb').textContent = Number(state.profile?.coins || 0).toFixed(2);
+    el('wallet-treb').textContent = formatCoin(state.profile?.coins);
     el('transfer-amount').value = '';
 
     await loadAllProfiles();
@@ -537,9 +596,8 @@ function bindEvents() {
           room_id: dmRoomId,
           user_id: state.user.id,
           username: state.profile?.username || 'User',
-          content: `Перевод: ${fromTag} → ${toTag} • ${amount.toFixed(2)} TREB Coin`,
-          msg_type: 'system',
-          is_silent: false
+          content: `Перевод: ${fromTag} → ${toTag} • ${formatCoin(amount)} TREB Coin`,
+          msg_type: 'system',is_silent: false
         });
         if (state.activeRoomId === dmRoomId) {
           await loadMessages(dmRoomId);
@@ -688,34 +746,108 @@ function bindEvents() {
   el('cs-avatar-file').onchange = async (e) => {
     const file = e.target.files[0];
     if (!file || !state.activeRoomId) return;
-    const url = await uploadToBucket(file, 'channels');
-    if (url) {
-      await sb.from('rooms').update({ avatar_url: url }).eq('id', state.activeRoomId);
-      await loadRooms();
+    const roomId = state.activeRoomId;
+    const animated = await isAnimatedMedia(file);
+    const saveChAvatar = async (finalFile) => {
+      const url = await uploadToBucket(finalFile, 'channels');
+      if (url) {
+        await sb.from('rooms').update({ avatar_url: url }).eq('id', roomId);
+        await loadRooms();
+        showToast('Канал', 'Аватар канала обновлён');
+      }
+    };
+    if (animated) {
+      await saveChAvatar(file);
+    } else {
+      openImageCropper(file, { title: 'Позиция аватара канала', shape: 'circle', outW: 512, outH: 512 }, saveChAvatar);
     }
+    e.target.value = '';
   };
 
   el('cs-banner-btn').onclick = () => el('cs-banner-file').click();
   el('cs-banner-file').onchange = async (e) => {
     const file = e.target.files[0];
     if (!file || !state.activeRoomId) return;
-    const url = await uploadToBucket(file, 'channels');
-    if (url) {
-      await sb.from('rooms').update({ banner_url: url }).eq('id', state.activeRoomId);
-      await loadRooms();
+    const roomId = state.activeRoomId;
+    const animated = await isAnimatedMedia(file);
+    const saveChBanner = async (finalFile) => {
+      const url = await uploadToBucket(finalFile, 'channels');
+      if (url) {
+        await sb.from('rooms').update({ banner_url: url }).eq('id', roomId);
+        await loadRooms();
+        showToast('Канал', 'Баннер канала обновлён');
+      }
+    };
+    if (animated) {
+      await saveChBanner(file);
+    } else {
+      openImageCropper(file, { title: 'Позиция баннера канала', shape: 'banner', outW: 1200, outH: 400 }, saveChBanner);
     }
+    e.target.value = '';
   };
+
+
+  if (el('cs-banner-color')) el('cs-banner-color').oninput = previewChannelBannerGradient;
+  if (el('cs-banner-color-2')) el('cs-banner-color-2').oninput = previewChannelBannerGradient;
+  if (el('cs-bg-1')) el('cs-bg-1').oninput = previewChannelBgGradient;
+  if (el('cs-bg-2')) el('cs-bg-2').oninput = previewChannelBgGradient;
+
+  if (el('cs-bg-btn')) el('cs-bg-btn').onclick = () => el('cs-bg-file')?.click();
+  if (el('cs-bg-file')) {
+    el('cs-bg-file').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file || !state.activeRoomId) return;
+      const roomId = state.activeRoomId;
+      const animated = await isAnimatedMedia(file);
+      const saveChBg = async (finalFile) => {
+        const url = await uploadToBucket(finalFile, 'channels');
+        if (url) {
+          await sb.from('rooms').update({ profile_bg: url }).eq('id', roomId);
+          await loadRooms();
+          openChannelSettings();
+          showToast('Канал', 'Фон канала обновлён');
+        }
+      };
+      if (animated) {
+        await saveChBg(file);
+      } else {
+        openImageCropper(file, { title: 'Позиция фона канала', shape: 'bg', outW: 900, outH: 1200 }, saveChBg);
+      }
+      e.target.value = '';
+    };
+  }
+  if (el('cs-bg-remove-btn')) {
+    el('cs-bg-remove-btn').onclick = async () => {
+      if (!state.activeRoomId) return;
+      await sb.from('rooms').update({ profile_bg: null }).eq('id', state.activeRoomId);
+      await loadRooms();
+      openChannelSettings();
+      showToast('Канал', 'Фон канала сброшен');
+    };
+  }
 
   el('cs-save-btn').onclick = async () => {
     if (!state.activeRoomId) return;
-    await sb.from('rooms').update({
-      name: el('cs-name').value.trim(),
-      channel_username: el('cs-username').value.trim().replace(/^@/, ''),
+    const curRoom = state.rooms.find((r) => r.id === state.activeRoomId);
+    const sys = isSystemChannel(curRoom);
+    const bc1 = el('cs-banner-color')?.value || '#7c3aed';
+    const bc2 = el('cs-banner-color-2')?.value || '#ec4899';
+    const chPayload = {
+      name: sys ? 'Trebs Chat' : el('cs-name').value.trim(),
+      channel_username: sys ? 'TrebsChat' : el('cs-username').value.trim().replace(/^@/, ''),
       description: el('cs-desc').value.trim(),
-      is_public: el('cs-public').checked,
-      sign_messages: el('cs-sign').checked,
-      show_views: el('cs-views').checked
-    }).eq('id', state.activeRoomId);
+      is_public: sys ? true : el('cs-public').checked,
+      sign_messages: sys ? false : el('cs-sign').checked,
+      show_views: el('cs-views').checked,
+      avatar_color: el('cs-avatar-color')?.value || '#7c3aed',
+      banner_color: bc1 === bc2 ? bc1 : `${bc1},${bc2}`
+    };
+    if (!/^https?:\/\//i.test(curRoom?.profile_bg || '')) {
+      const g1 = el('cs-bg-1')?.value || '#140d24';
+      const g2 = el('cs-bg-2')?.value || '#1d1433';
+      chPayload.profile_bg = g1 === g2 ? g1 : `${g1},${g2}`;
+    }
+    await sb.from('rooms').update(chPayload).eq('id', state.activeRoomId);
     await loadRooms();
     showToast('Канал', 'Настройки сохранены');
   };
@@ -742,7 +874,7 @@ function bindEvents() {
   el('delete-chat-btn').onclick = async () => {
     if (!state.activeRoomId) return;
     const room = state.rooms.find((r) => r.id === state.activeRoomId);
-    if (room?.is_channel && room.name === OFFICIAL_CHANNEL_NAME) return;
+    if (isSystemChannel(room)) return;
     await sb.from('rooms').delete().eq('id', state.activeRoomId);
     state.activeRoomId = null;
     el('active-chat').classList.add('hidden');
@@ -775,8 +907,16 @@ function bindEvents() {
 
   el('unpin-btn').onclick = async () => {
     if (!state.activeRoomId) return;
-    await sb.from('rooms').update({ pinned_message_id: null }).eq('id', state.activeRoomId);
-    await loadRooms();
+    const { error } = await sb
+      .from('rooms')
+      .update({ pinned_message_id: null })
+      .eq('id', state.activeRoomId);
+    if (error) {
+      showToast('Не удалось открепить', error.message);
+      return;
+    }
+    const room = state.rooms.find((r) => r.id === state.activeRoomId);
+    if (room) room.pinned_message_id = null;
     renderPinnedBar();
   };
 
@@ -872,3 +1012,160 @@ document.addEventListener('DOMContentLoaded', () => {
   bindEvents();
   initSession();
 });
+
+const cropState = {
+  img: null,
+  shape: 'circle',
+  outW: 512,
+  outH: 512,
+  scale: 1,
+  baseScale: 1,
+  offsetX: 0,
+  offsetY: 0,
+  dragging: false,
+  startX: 0,
+  startY: 0,
+  onConfirm: null,
+  fileName: 'cropped.jpg'
+};
+
+function getCropBoxSize() {
+  const stage = el('crop-stage');
+  return { w: stage.clientWidth || 300, h: stage.clientHeight || 300 };
+}
+
+function clampCropOffset() {
+  if (!cropState.img) return;
+  const { w, h } = getCropBoxSize();
+  const s = cropState.baseScale * cropState.scale;
+  const drawW = cropState.img.width * s;
+  const drawH = cropState.img.height * s;
+  const maxX = Math.max(0, (drawW - w) / 2);
+  const maxY = Math.max(0, (drawH - h) / 2);
+  cropState.offsetX = Math.max(-maxX, Math.min(maxX, cropState.offsetX));
+  cropState.offsetY = Math.max(-maxY, Math.min(maxY, cropState.offsetY));
+}
+
+function renderCropPreview() {
+  if (!cropState.img) return;
+  const imgEl = el('crop-image');
+  const s = cropState.baseScale * cropState.scale;
+  const drawW = cropState.img.width * s;
+  const drawH = cropState.img.height * s;
+  imgEl.style.width = `${drawW}px`;
+  imgEl.style.height = `${drawH}px`;
+  imgEl.style.transform = `translate(calc(-50% + ${cropState.offsetX}px), calc(-50% + ${cropState.offsetY}px))`;
+}
+
+function initCropBindings() {
+  const stage = el('crop-stage');
+  const zoom = el('crop-zoom');
+  const resetBtn = el('crop-reset-btn');
+  const applyBtn = el('crop-apply-btn');
+  const cancelBtn = el('crop-cancel-btn');
+  if (!stage || stage.dataset.ready) return;
+  stage.dataset.ready = '1';
+
+  if (cancelBtn) cancelBtn.onclick = () => closeModal('image-crop-modal');
+
+  stage.addEventListener('pointerdown', (e) => {
+    cropState.dragging = true;
+    cropState.startX = e.clientX - cropState.offsetX;
+    cropState.startY = e.clientY - cropState.offsetY;
+    stage.setPointerCapture(e.pointerId);
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    if (!cropState.dragging) return;
+    cropState.offsetX = e.clientX - cropState.startX;
+    cropState.offsetY = e.clientY - cropState.startY;
+    clampCropOffset();
+    renderCropPreview();
+  });
+
+  const stopDrag = () => { cropState.dragging = false; };
+  stage.addEventListener('pointerup', stopDrag);
+  stage.addEventListener('pointercancel', stopDrag);
+
+  if (zoom) {
+    zoom.oninput = () => {
+      cropState.scale = parseFloat(zoom.value) || 1;
+      clampCropOffset();
+      renderCropPreview();
+    };
+  }
+
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      cropState.scale = 1;
+      cropState.offsetX = 0;
+      cropState.offsetY = 0;
+      if (zoom) zoom.value = '1';
+      renderCropPreview();
+    };
+  }
+
+  if (applyBtn) {
+    applyBtn.onclick = async () => {
+      if (!cropState.img || !cropState.onConfirm) return;
+      const { w, h } = getCropBoxSize();
+      const canvas = document.createElement('canvas');
+      canvas.width = cropState.outW;
+      canvas.height = cropState.outH;
+      const ctx = canvas.getContext('2d');
+      const s = cropState.baseScale * cropState.scale;
+      const ratioX = cropState.outW / w;
+      const ratioY = cropState.outH / h;
+      const drawW = cropState.img.width * s * ratioX;
+      const drawH = cropState.img.height * s * ratioY;
+      const dx = (cropState.outW - drawW) / 2 + cropState.offsetX * ratioX;
+      const dy = (cropState.outH - drawH) / 2 + cropState.offsetY * ratioY;
+      ctx.fillStyle = '#0f0a1a';
+      ctx.fillRect(0, 0, cropState.outW, cropState.outH);
+      ctx.drawImage(cropState.img, dx, dy, drawW, drawH);
+      canvas.toBlob(async (blob) => {
+        if (!blob) return;
+        const outFile = new File([blob], cropState.fileName, { type: 'image/jpeg' });
+        const cb = cropState.onConfirm;
+        closeModal('image-crop-modal');
+        await cb(outFile);
+      }, 'image/jpeg', 0.92);
+    };
+  }
+}
+
+function openImageCropper(file, opts, onConfirm) {
+  if (!file || !file.type.startsWith('image/')) return;
+  initCropBindings();
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      cropState.img = img;
+      cropState.shape = opts.shape || 'circle';
+      cropState.outW = opts.outW || 512;
+      cropState.outH = opts.outH || 512;
+      cropState.scale = 1;
+      cropState.offsetX = 0;
+      cropState.offsetY = 0;
+      cropState.onConfirm = onConfirm;
+      cropState.fileName = (file.name || 'image').replace(/\.[^.]+$/, '') + '.jpg';
+
+      el('crop-modal-title').textContent = opts.title || 'Позиция изображения';
+      const stage = el('crop-stage');
+      stage.className = 'crop-stage crop-' + cropState.shape;
+      el('crop-image').src = reader.result;
+      if (el('crop-zoom')) el('crop-zoom').value = '1';
+
+      openModal('image-crop-modal');
+      requestAnimationFrame(() => {
+        const { w, h } = getCropBoxSize();
+        cropState.baseScale = Math.max(w / img.width, h / img.height);
+        clampCropOffset();
+        renderCropPreview();
+      });
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
