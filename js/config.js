@@ -1,6 +1,6 @@
 const SUPABASE_URL = 'https://tbkqkozxghopwsajtbeg.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_azLi6g1BLT7qtHbo00-5NA_h0GxBFjK';
-const APP_VERSION = '0.0.32';
+const APP_VERSION = '0.0.33';
 const CALL_MILE_PER_MINUTE = 0.12;
 const MILE_TO_TREB_RATE = 25;
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -35,7 +35,13 @@ const ICE_SERVERS = [
   { urls: 'stun:stun2.l.google.com:19302' }
 ];
 
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+function getActiveSupabaseUrl() {
+  const custom = (localStorage.getItem('trebs_proxy_url') || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\//i.test(custom)) return custom;
+  return SUPABASE_URL;
+}
+
+const sb = window.supabase.createClient(getActiveSupabaseUrl(), SUPABASE_KEY);
 
 const state = {
   user: null,
@@ -122,11 +128,14 @@ function showAuthPane(pane) {
 }
 
 function openModal(id) {
-  el(id).classList.remove('hidden');
+  const node = el(id);
+  if (node) node.classList.remove('hidden');
 }
 
 function closeModal(id) {
-  el(id).classList.add('hidden');
+  const node = el(id);
+  if (!node) return;
+  node.classList.add('hidden');
   if (id === 'lightbox-modal') {
     const vid = el('lightbox-video');
     vid.pause();
@@ -140,6 +149,46 @@ function closeAllModals() {
   });
 }
 
+function isMobileView() {
+  return window.innerWidth <= 820;
+}
+
+function openMobileChat() {
+  const app = el('app-screen');
+  if (app && isMobileView()) app.classList.add('mobile-chat-open');
+}
+
+function closeMobileChat() {
+  const app = el('app-screen');
+  if (app) app.classList.remove('mobile-chat-open');
+}
+
+function setMobileNavActive(key) {
+  document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mnav === key);
+  });
+}
+
+function isUserFrozen(profile) {
+  if (!profile?.frozen_until) return false;
+  return new Date(profile.frozen_until).getTime() > Date.now();
+}
+
+function isUserBannedOrFrozen(profile) {
+  if (!profile) return false;
+  if (isOwnerAdminProfile(profile)) return false;
+  return !!profile.is_banned || isUserFrozen(profile);
+}
+
+function isOwnerAdminProfile(profile) {
+  const uname = (profile?.username || '').replace(/^@/, '').toLowerCase();
+  return uname === SYSTEM_CHANNEL_OWNER_USERNAME.toLowerCase();
+}
+
+function isOwnerAdmin() {
+  return isOwnerAdminProfile(state.profile);
+}
+
 function isUserPremium(profile) {
   if (!profile?.premium_until) return false;
   return new Date(profile.premium_until).getTime() > Date.now();
@@ -148,6 +197,17 @@ function isUserPremium(profile) {
 function formatPremiumUntil(iso) {
   if (!iso) return '';
   return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function formatDateTimeRu(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 }
 
 function getPremiumBadgeEmoji(profile) {
@@ -368,7 +428,15 @@ function getMyRoleInRoom(room) {
 
 function isChannelAdmin(room) {
   if (!room || !room.is_channel) return false;
+  if (isOwnerAdmin()) return true;
   if (isSystemChannel(room)) return canPostInSystemChannel();
+  const role = getMyRoleInRoom(room);
+  return role === 'owner' || role === 'admin';
+}
+
+function isGroupAdmin(room) {
+  if (!room || !room.is_group) return false;
+  if (isOwnerAdmin()) return true;
   const role = getMyRoleInRoom(room);
   return role === 'owner' || role === 'admin';
 }
@@ -463,7 +531,18 @@ function formatCoin(value) {
   return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function isOwnerAdmin() {
-  const uname = (state.profile?.username || '').replace(/^@/, '').toLowerCase();
-  return uname === SYSTEM_CHANNEL_OWNER_USERNAME.toLowerCase();
+async function checkEndpointPing(url) {
+  const target = (url || getActiveSupabaseUrl()).trim().replace(/\/+$/, '');
+  const start = performance.now();
+  try {
+    const res = await fetch(`${target}/auth/v1/health`, {
+      method: 'GET',
+      headers: { apikey: SUPABASE_KEY }
+    });
+    const ms = Math.round(performance.now() - start);
+    if (!res.ok) return { ok: false, ms, error: `HTTP ${res.status}` };
+    return { ok: true, ms };
+  } catch (err) {
+    return { ok: false, ms: 0, error: err?.message || 'Нет соединения' };
+  }
 }

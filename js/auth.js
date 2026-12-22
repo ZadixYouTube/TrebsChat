@@ -19,6 +19,7 @@ async function initSession() {
     } else {
       el('auth-screen').classList.remove('hidden');
       el('app-screen').classList.add('hidden');
+      if (el('banned-screen')) el('banned-screen').classList.add('hidden');
       showAuthPane('form');
     }
   } catch (err) {
@@ -26,12 +27,45 @@ async function initSession() {
   }
 }
 
+function showBannedScreen(profile) {
+  el('auth-screen').classList.add('hidden');
+  el('app-screen').classList.add('hidden');
+  const screen = el('banned-screen');
+  if (!screen) return;
+  screen.classList.remove('hidden');
+  const frozen = isUserFrozen(profile);
+  if (el('banned-title')) {
+    el('banned-title').textContent = profile.is_banned
+      ? 'Аккаунт заблокирован'
+      : 'Аккаунт временно заморожен';
+  }
+  if (el('banned-subtitle')) {
+    if (profile.is_banned) {
+      el('banned-subtitle').textContent = 'Доступ к Trebs Chat ограничен администратором.';
+    } else if (frozen) {
+      el('banned-subtitle').textContent = `Заморозка действует до ${formatDateTimeRu(profile.frozen_until)}.`;
+    } else {
+      el('banned-subtitle').textContent = 'Доступ к Trebs Chat временно ограничен.';
+    }
+  }
+  if (el('banned-reason-text')) {
+    el('banned-reason-text').textContent = profile.ban_reason
+      ? `Причина: ${profile.ban_reason}`
+      : 'Причина не указана.';
+  }
+}
+
 async function enterApp() {
   try {
+    if (el('banned-screen')) el('banned-screen').classList.add('hidden');
     el('auth-screen').classList.add('hidden');
     el('app-screen').classList.remove('hidden');
     el('app-version').textContent = APP_VERSION;
     await loadMyProfile();
+    if (isUserBannedOrFrozen(state.profile)) {
+      showBannedScreen(state.profile);
+      return;
+    }
     await loadContacts();
     await loadAllProfiles();
     await loadRooms();
@@ -61,6 +95,9 @@ async function loadMyProfile() {
     el('treb-balance').textContent = formatCoin(data.coins);
     el('mile-balance').textContent = formatCoin(data.mile_coins);
     renderAvatar(el('my-avatar'), data, data.display_name || data.username);
+    const admin = isOwnerAdmin();
+    if (el('open-admin-btn')) el('open-admin-btn').classList.toggle('hidden', !admin);
+    if (el('settings-admin-btn')) el('settings-admin-btn').classList.toggle('hidden', !admin);
     const savedTheme = localStorage.getItem('trebs_theme');
     if (savedTheme === 'custom' && isUserPremium(data) && data.custom_theme) {
       applyTheme('custom');

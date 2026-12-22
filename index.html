@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trebs Chat</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23000000'/%3E%3Cpath d='M18 16h28v7H35.5v10.5c3-2.5 6.2-3.5 9.5-3.5v6.5c-3.8 0-6.8 1.3-9.5 4V48h-7V23H18v-7z' fill='%23ffffff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=0.0.32">
+  <link rel="stylesheet" href="style.css?v=0.0.33">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body data-theme="purple">
@@ -88,6 +88,17 @@
 
       <p id="auth-error" class="error-text"></p>
       <p id="auth-info" class="info-text"></p>
+      <button id="auth-proxy-btn" class="link-btn center" type="button">Подключение и обход блокировок</button>
+    </div>
+  </div>
+
+  <div id="banned-screen" class="auth-screen hidden">
+    <div class="auth-card banned-card">
+      <div class="banned-icon">⛔</div>
+      <h2 id="banned-title">Аккаунт заблокирован</h2>
+      <p id="banned-subtitle" class="muted">Доступ к Trebs Chat ограничен.</p>
+      <p id="banned-reason-text" class="banned-reason"></p>
+      <button id="banned-logout-btn" class="danger-btn full-width" type="button">Выйти из аккаунта</button>
     </div>
   </div>
 
@@ -103,6 +114,11 @@
           <span class="brand-title">Trebs Chat</span>
         </div>
         <div class="header-actions">
+          <button id="open-admin-btn" class="icon-btn admin-shield-btn hidden" type="button" title="Админ-панель">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+          </button>
           <button id="notif-btn" class="icon-btn" type="button" title="Уведомления">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -178,7 +194,7 @@
             </div>
           </div>
           <div class="profile-right">
-            <span id="app-version" class="version-badge">0.0.32</span>
+            <span id="app-version" class="version-badge">0.0.33</span>
             <button id="open-premium-btn" class="icon-btn premium-star-btn" type="button" title="Trebs Premium">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
@@ -210,6 +226,11 @@
 
       <div id="active-chat" class="active-chat hidden">
         <header class="chat-header">
+          <button id="mobile-back-btn" class="icon-btn mobile-back-btn" type="button" title="Назад">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+          </button>
           <div id="chat-header-info" class="chat-header-info">
             <div id="chat-avatar" class="avatar"></div>
             <div>
@@ -219,6 +240,14 @@
           </div>
 
           <div class="chat-header-actions">
+            <button id="group-settings-btn" class="icon-btn hidden" type="button" title="Настройки группы">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+              </svg>
+            </button>
             <button id="channel-settings-btn" class="icon-btn hidden" type="button" title="Управление каналом">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="4" y1="21" x2="4" y2="14"/>
@@ -329,6 +358,39 @@
         </div>
       </div>
     </main>
+
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Мобильная навигация">
+      <button class="mobile-nav-btn active" data-mnav="chats" type="button">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>Чаты</span>
+      </button>
+      <button class="mobile-nav-btn" data-mnav="contacts" type="button">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+        <span>Контакты</span>
+      </button>
+      <button class="mobile-nav-btn" data-mnav="wallet" type="button">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/>
+          <path d="M16 3H6a2 2 0 0 0-2 2v2h16V5a2 2 0 0 0-2-2z"/>
+          <circle cx="17" cy="14" r="1.5"/>
+        </svg>
+        <span>Кошелёк</span>
+      </button>
+      <button class="mobile-nav-btn" data-mnav="settings" type="button">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+        <span>Меню</span>
+      </button>
+    </nav>
   </div>
 
   <div id="settings-modal" class="modal hidden">
@@ -405,6 +467,11 @@
           </div>
           <button id="mfa-enable-btn" class="primary-btn hidden" type="button">Подключить 2FA (+100 MILE Coin)</button>
           <button id="mfa-disable-btn" class="danger-btn hidden" type="button">Отключить 2FA</button>
+        </div>
+
+        <div class="row-gap">
+          <button id="settings-proxy-btn" class="secondary-btn full-width" type="button">Обход / Прокси</button>
+          <button id="settings-admin-btn" class="primary-btn full-width hidden" type="button">Админ-панель</button>
         </div>
 
         <button id="logout-btn" class="danger-btn full-width" type="button">Выйти из аккаунта</button>
@@ -793,6 +860,144 @@
     </div>
   </div>
 
+  <div id="group-settings-modal" class="modal hidden">
+    <div class="modal-card wide profile-card">
+      <div id="gs-banner-preview" class="profile-banner">
+        <button class="modal-close" data-close="group-settings-modal" type="button">✕</button>
+      </div>
+      <div class="modal-body profile-head-body">
+        <div id="gs-avatar-preview" class="avatar large"></div>
+        <div id="gs-members-count" class="muted">0 участников</div>
+
+        <label class="field-label">Название группы</label>
+        <input id="gs-name" type="text" placeholder="Название группы">
+        <label class="field-label">Описание группы</label>
+        <textarea id="gs-desc" rows="2" placeholder="О чём эта группа..."></textarea>
+
+        <div id="gs-edit-controls">
+          <div class="row-gap">
+            <input id="gs-avatar-file" type="file" accept="image/*" class="hidden">
+            <button id="gs-avatar-btn" class="secondary-btn" type="button">Аватар группы</button>
+            <input id="gs-banner-file" type="file" accept="image/*" class="hidden">
+            <button id="gs-banner-btn" class="secondary-btn" type="button">Баннер группы</button>
+          </div>
+          <div class="row-gap">
+            <label class="color-pick compact">
+              <span>Цвет аватара</span>
+              <input id="gs-avatar-color" type="color" value="#7c3aed">
+            </label>
+            <div class="color-pick compact">
+              <span>Градиент баннера</span>
+              <div class="color-pair">
+                <input id="gs-banner-color" type="color" value="#7c3aed">
+                <input id="gs-banner-color-2" type="color" value="#ec4899">
+              </div>
+            </div>
+          </div>
+          <div class="row-gap">
+            <div class="color-pick compact">
+              <span>Фон группы</span>
+              <div class="color-pair">
+                <input id="gs-bg-1" type="color" value="#140d24">
+                <input id="gs-bg-2" type="color" value="#1d1433">
+              </div>
+            </div>
+            <input id="gs-bg-file" type="file" accept="image/*" class="hidden">
+            <button id="gs-bg-btn" class="secondary-btn small" type="button">Загрузить фон</button>
+            <button id="gs-bg-remove-btn" class="danger-btn soft small hidden" type="button">Сбросить</button>
+          </div>
+        </div>
+
+        <div id="gs-add-member-wrap">
+          <label class="field-label">Добавить участника</label>
+          <div class="row-gap">
+            <input id="gs-add-username" type="text" placeholder="@User">
+            <button id="gs-add-member-btn" class="primary-btn" type="button">Добавить</button>
+          </div>
+        </div>
+
+        <label class="field-label">Участники</label>
+        <div id="gs-members-list" class="members-list"></div>
+
+        <div class="row-gap">
+          <button id="gs-save-btn" class="primary-btn full-width" type="button">Сохранить</button>
+          <button id="gs-leave-btn" class="secondary-btn" type="button">Выйти</button>
+          <button id="gs-delete-btn" class="danger-btn hidden" type="button">Удалить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="admin-modal" class="modal hidden">
+    <div class="modal-card wide admin-modal-card">
+      <div class="modal-head">
+        <h3>Админ-панель Trebs Chat</h3>
+        <button class="modal-close" data-close="admin-modal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="admin-stats-grid" class="stats-grid admin-stats-grid">
+          <div class="stat-box"><span class="muted">Юзеров</span><strong id="adm-st-users">0</strong></div>
+          <div class="stat-box"><span class="muted">Каналов</span><strong id="adm-st-channels">0</strong></div>
+          <div class="stat-box"><span class="muted">Групп</span><strong id="adm-st-groups">0</strong></div>
+          <div class="stat-box"><span class="muted">Сообщений</span><strong id="adm-st-msgs">0</strong></div>
+          <div class="stat-box"><span class="muted">Premium</span><strong id="adm-st-prem">0</strong></div>
+          <div class="stat-box"><span class="muted">Бан/Фриз</span><strong id="adm-st-ban">0</strong></div>
+        </div>
+
+        <div class="auth-tabs">
+          <button class="adm-tab active" data-admtab="users" type="button">Пользователи</button>
+          <button class="adm-tab" data-admtab="rooms" type="button">Каналы и группы</button>
+          <button class="adm-tab" data-admtab="tools" type="button">Инструменты</button>
+        </div>
+
+        <div id="adm-tab-users">
+          <input id="adm-user-search" type="text" placeholder="Поиск по @username или имени...">
+          <div id="adm-users-list" class="admin-list"></div>
+        </div>
+
+        <div id="adm-tab-rooms" class="hidden">
+          <input id="adm-room-search" type="text" placeholder="Поиск канала или группы...">
+          <div id="adm-rooms-list" class="admin-list"></div>
+        </div>
+
+        <div id="adm-tab-tools" class="hidden">
+          <label class="field-label">Быстрый пост в @TrebsChat</label>
+          <textarea id="adm-broadcast-text" rows="4" placeholder="Текст объявления для всех пользователей..."></textarea>
+          <div class="row-gap">
+            <button id="adm-broadcast-btn" class="primary-btn" type="button">Опубликовать в @TrebsChat</button>
+            <button id="adm-refresh-btn" class="secondary-btn" type="button">Обновить данные</button>
+          </div>
+          <div class="admin-totals-box">
+            <div><span class="muted">Всего TREB Coin в системе:</span> <strong id="adm-total-treb">0.00</strong></div>
+            <div><span class="muted">Всего MILE Coin в системе:</span> <strong id="adm-total-mile">0.00</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="proxy-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Подключение и обход блокировок</h3>
+        <button class="modal-close" data-close="proxy-modal" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Если стандартный сервер недоступен в вашей сети, укажите адрес прокси-зеркала (например, свой Cloudflare Worker, перенаправляющий запросы на Supabase).</p>
+        <label class="field-label">Текущий адрес сервера</label>
+        <div id="proxy-current-label" class="code-box"></div>
+        <label class="field-label">Адрес прокси / зеркала</label>
+        <input id="proxy-url-input" type="url" placeholder="https://proxy.example.workers.dev">
+        <div class="row-gap">
+          <button id="proxy-ping-btn" class="secondary-btn" type="button">Проверить связь</button>
+          <button id="proxy-save-btn" class="primary-btn" type="button">Сохранить и обновить</button>
+        </div>
+        <button id="proxy-reset-btn" class="danger-btn soft full-width" type="button">Сбросить на стандартный сервер</button>
+        <p id="proxy-status-msg" class="muted"></p>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-container" class="toast-container"></div>
 
   <div id="image-crop-modal" class="modal hidden">
@@ -816,11 +1021,11 @@
     </div>
   </div>
 
-  <script src="js/config.js?v=0.0.32"></script>
-  <script src="js/auth.js?v=0.0.32"></script>
-  <script src="js/chats.js?v=0.0.32"></script>
-  <script src="js/calls.js?v=0.0.32"></script>
-  <script src="js/channels.js?v=0.0.32"></script>
-  <script src="js/app.js?v=0.0.32"></script>
+  <script src="js/config.js?v=0.0.33"></script>
+  <script src="js/auth.js?v=0.0.33"></script>
+  <script src="js/chats.js?v=0.0.33"></script>
+  <script src="js/calls.js?v=0.0.33"></script>
+  <script src="js/channels.js?v=0.0.33"></script>
+  <script src="js/app.js?v=0.0.33"></script>
 </body>
 </html>

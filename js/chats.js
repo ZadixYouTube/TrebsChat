@@ -215,9 +215,10 @@ async function openDirectChatWithUser(targetUserId) {
 async function selectRoom(roomId) {
   state.activeRoomId = roomId;
   document.body.classList.add('chat-open');
+  openMobileChat();
   el('empty-state').classList.add('hidden');
   el('active-chat').classList.remove('hidden');
-  const room = state.rooms.find((r) => r.id === roomId);
+  const room = state.rooms.find((r) => r.id === roomId) || state.allRooms.find((r) => r.id === roomId);
   if (room) updateActiveHeader(room);
   renderChatList();
   await markRoomRead(roomId);
@@ -240,11 +241,13 @@ function updateActiveHeader(room) {
   el('chat-subtitle').textContent = disp.subtitle;
 
   const isCh = !!room.is_channel;
+  const isGrp = !!room.is_group;
   const isDm = !room.is_group && !room.is_channel;
   const admin = isChannelAdmin(room);
 
   el('channel-settings-btn').classList.toggle('hidden', !(isCh && admin));
   el('channel-profile-btn').classList.toggle('hidden', !isCh);
+  if (el('group-settings-btn')) el('group-settings-btn').classList.toggle('hidden', !isGrp);
   el('add-contact-btn').classList.toggle('hidden', !isDm);
   el('call-btn').classList.toggle('hidden', !isDm);
   el('video-call-btn').classList.toggle('hidden', !isDm);
