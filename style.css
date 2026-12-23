@@ -2615,3 +2615,24 @@ button,
 button:focus {
   outline: none;
 }
+
+.avatar.tiny {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  aspect-ratio: 1 / 1;
+}
+
+.msg-bubble {
+  display: inline-flex;
+  flex-direction: column;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.msg-meta {
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
