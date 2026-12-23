@@ -14,6 +14,8 @@ async function loadRooms() {
     .select('room_id, last_read_at, role')
     .eq('user_id', state.user.id);
   const myRoomIds = (memberships || []).map((m) => m.room_id);
+  const myLastReadMap = new Map();
+  (memberships || []).forEach((m) => myLastReadMap.set(m.room_id, m.last_read_at));
   const { data: allRooms } = await sb.from('rooms').select('*');
   state.allRooms = allRooms || [];
   const visible = (allRooms || []).filter(
@@ -22,6 +24,7 @@ async function loadRooms() {
   const visibleIds = visible.map((r) => r.id);
   let allMembers = [];
   const lastMsgMap = new Map();
+  const unreadMap = new Map();
   if (visibleIds.length > 0) {
     const { data: mems } = await sb
       .from('room_members')
@@ -30,18 +33,25 @@ async function loadRooms() {
     allMembers = mems || [];
     const { data: lastMsgs } = await sb
       .from('messages')
-      .select('room_id, created_at')
+      .select('room_id, user_id, created_at')
       .in('room_id', visibleIds)
       .is('deleted_at', null)
       .order('created_at', { ascending: false });
     (lastMsgs || []).forEach((m) => {
       if (!lastMsgMap.has(m.room_id)) lastMsgMap.set(m.room_id, m.created_at);
+      if (m.room_id !== state.activeRoomId && m.user_id !== state.user.id) {
+        const lastRead = myLastReadMap.get(m.room_id);
+        if (!lastRead || new Date(m.created_at).getTime() > new Date(lastRead).getTime()) {
+          unreadMap.set(m.room_id, (unreadMap.get(m.room_id) || 0) + 1);
+        }
+      }
     });
   }
   state.rooms = visible.map((r) => ({
     ...r,
     members: allMembers.filter((m) => m.room_id === r.id),
-    last_message_at: lastMsgMap.get(r.id) || r.created_at || null
+    last_message_at: lastMsgMap.get(r.id) || r.created_at || null,
+    unread_count: unreadMap.get(r.id) || 0
   }));
   state.rooms.sort((a, b) => new Date(b.last_message_at || 0).getTime() - new Date(a.last_message_at || 0).getTime());
   renderChatList();
@@ -149,6 +159,13 @@ function renderChatList() {
       appendPremiumBadge(name, disp.avatarData);
     }
     top.appendChild(name);
+    const unreadCount = r.unread_count || 0;
+    if (unreadCount > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'unread-badge';
+      badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+      top.appendChild(badge);
+    }
     const sub = document.createElement('div');
     sub.className = 'chat-item-sub';
     sub.textContent = disp.subtitle;
@@ -232,7 +249,10 @@ async function selectRoom(roomId) {
   el('empty-state').classList.add('hidden');
   el('active-chat').classList.remove('hidden');
   const room = state.rooms.find((r) => r.id === roomId) || state.allRooms.find((r) => r.id === roomId);
-  if (room) updateActiveHeader(room);
+  if (room) {
+    room.unread_count = 0;
+    updateActiveHeader(room);
+  }
   renderChatList();
   await markRoomRead(roomId);
   await loadMessages(roomId);
@@ -283,9 +303,16 @@ function updateActiveHeader(room) {
 }
 
 async function markRoomRead(roomId) {
+  const now = new Date().toISOString();
+  const room = state.rooms.find((r) => r.id === roomId);
+  if (room) {
+    room.unread_count = 0;
+    const me = (room.members || []).find((m) => m.user_id === state.user.id);
+    if (me) me.last_read_at = now;
+  }
   await sb
     .from('room_members')
-    .update({ last_read_at: new Date().toISOString() })
+    .update({ last_read_at: now })
     .eq('room_id', roomId)
     .eq('user_id', state.user.id);
 }
@@ -700,6 +727,9 @@ function subscribeRealtime() {
         const targetRoom = state.rooms.find((r) => r.id === msg.room_id);
         if (!targetRoom || msg.deleted_at) return;
         targetRoom.last_message_at = msg.created_at || new Date().toISOString();
+        if (msg.room_id !== state.activeRoomId && msg.user_id !== state.user.id) {
+          targetRoom.unread_count = (targetRoom.unread_count || 0) + 1;
+        }
         renderChatList();
         if (msg.room_id === state.activeRoomId) {
           await markRoomRead(msg.room_id);

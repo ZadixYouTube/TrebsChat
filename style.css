@@ -2594,8 +2594,40 @@ input[type="range"]::-moz-range-thumb:hover {
   }
 }
 
-* {
-  -webkit-tap-highlight-color: transparent;
+*,
+*::before,
+*::after {
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0) !important;
+}
+
+a,
+button,
+input,
+textarea,
+select,
+summary,
+.chat-item,
+.icon-btn,
+.primary-btn,
+.secondary-btn,
+.danger-btn,
+.filter-tab,
+.mobile-nav-btn,
+.adm-tab,
+.cs-tab,
+.create-tab,
+.theme-chip,
+.modal-close,
+.msg-action-btn,
+.reaction-pill,
+.my-profile-trigger,
+.chat-header-info,
+.pinned-jump,
+.toast {
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0) !important;
+  touch-action: manipulation;
+  outline: none !important;
+  -webkit-focus-ring-color: rgba(0, 0, 0, 0);
 }
 
 button,
@@ -2605,15 +2637,48 @@ button,
 .adm-tab,
 .cs-tab,
 .create-tab,
-.theme-chip {
-  -webkit-tap-highlight-color: transparent;
+.theme-chip,
+.msg-action-btn,
+.reaction-pill,
+.my-profile-trigger,
+.chat-header-info {
   -webkit-user-select: none;
   user-select: none;
-  outline: none;
 }
 
-button:focus {
-  outline: none;
+button:focus,
+button:focus-visible,
+button:active,
+a:focus,
+a:focus-visible,
+.chat-item:focus,
+.chat-item:focus-visible,
+.icon-btn:focus,
+.icon-btn:focus-visible,
+.mobile-nav-btn:focus,
+.mobile-nav-btn:focus-visible,
+.adm-tab:focus,
+.adm-tab:focus-visible,
+.filter-tab:focus,
+.filter-tab:focus-visible {
+  outline: none !important;
+}
+
+.unread-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .avatar.tiny {
