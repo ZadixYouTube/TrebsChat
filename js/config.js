@@ -161,6 +161,7 @@ function openMobileChat() {
 function closeMobileChat() {
   const app = el('app-screen');
   if (app) app.classList.remove('mobile-chat-open');
+  document.body.classList.remove('chat-open');
 }
 
 function setMobileNavActive(key) {

@@ -21,17 +21,29 @@ async function loadRooms() {
   );
   const visibleIds = visible.map((r) => r.id);
   let allMembers = [];
+  const lastMsgMap = new Map();
   if (visibleIds.length > 0) {
     const { data: mems } = await sb
       .from('room_members')
       .select('room_id, user_id, last_read_at, role')
       .in('room_id', visibleIds);
     allMembers = mems || [];
+    const { data: lastMsgs } = await sb
+      .from('messages')
+      .select('room_id, created_at')
+      .in('room_id', visibleIds)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false });
+    (lastMsgs || []).forEach((m) => {
+      if (!lastMsgMap.has(m.room_id)) lastMsgMap.set(m.room_id, m.created_at);
+    });
   }
   state.rooms = visible.map((r) => ({
     ...r,
-    members: allMembers.filter((m) => m.room_id === r.id)
+    members: allMembers.filter((m) => m.room_id === r.id),
+    last_message_at: lastMsgMap.get(r.id) || r.created_at || null
   }));
+  state.rooms.sort((a, b) => new Date(b.last_message_at || 0).getTime() - new Date(a.last_message_at || 0).getTime());
   renderChatList();
   if (state.activeRoomId) {
     const active = state.rooms.find((r) => r.id === state.activeRoomId);
@@ -97,7 +109,8 @@ function renderChatList() {
     if (!q) return true;
     const disp = getRoomDisplay(r);
     return disp.title.toLowerCase().includes(q) || disp.subtitle.toLowerCase().includes(q);
-  });
+  }).sort((a, b) => new Date(b.last_message_at || b.created_at || 0).getTime() - new Date(a.last_message_at || a.created_at || 0).getTime());
+
   const discoverable = q && (state.activeFilter === 'all' || state.activeFilter === 'channel')
     ? (state.allRooms || []).filter((r) => {
       if (!r.is_channel || !r.is_public || myIds.has(r.id) || isSystemChannel(r)) return false;
@@ -686,6 +699,8 @@ function subscribeRealtime() {
         const msg = payload.new;
         const targetRoom = state.rooms.find((r) => r.id === msg.room_id);
         if (!targetRoom || msg.deleted_at) return;
+        targetRoom.last_message_at = msg.created_at || new Date().toISOString();
+        renderChatList();
         if (msg.room_id === state.activeRoomId) {
           await markRoomRead(msg.room_id);
           await loadMessages(msg.room_id);
